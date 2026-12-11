@@ -2,7 +2,7 @@
 
 **Baseline:** v7.1.1-ble-health-core4-candidate  
 **Status date:** 2026-12-11  
-**Release state:** Flashed; framed TCP validated; BLE HEALTH qualification incomplete.
+**Release state:** Flashed; framed TCP and physical BLE reception/refresh validated; simultaneous operation qualification pending.
 
 SENTINEL is Night Heron's independently powered embedded communications and telemetry node. It is built on the ESP32-C5 Wireless Expander (WEXP) lineage and provides direct IP-based diagnostics to the Cardputer EDGE and the host-side FABRIC service. The v7.1.1 candidate adds an experimental, non-connectable BLE health advertisement intended to provide a second observation path when IP connectivity is unavailable.
 
@@ -15,13 +15,16 @@ flowchart TD
     E[EDGE: Cardputer / ESP32-S3] -->|Framed TCP| S[SENTINEL: ESP32-C5]
     F[FABRIC: Mac host] -->|Framed PING / TCP 2323| S
     F -->|MQTT QoS 1| L[Operations Lab]
-    S -.->|BLE health advertisement: pending RF validation| B[Phone / BLE receiver]
+    S -->|BLE health advertisement: RF validated| B[Mac / CoreBluetooth receiver]
+    S -.->|TCP probes| O[OBSERVER R01: host candidate]
+    B -.-> O
+    O -.-> D[SQLite / local dashboard: candidate]
     F -.->|Planned migration| N[NEXUS: Orange Pi Linux]
     S -.->|Planned native MQTT/TLS| N
     N -.-> C[CHRONICLE: persistent history]
 ```
 
-The current firmware preserves the interactive menu and request-correlated TCP framing. EDGE and FABRIC are independent clients, not prerequisites for SENTINEL's boot. Native C5 MQTT is not enabled in the current baseline. NEXUS and CHRONICLE are future infrastructure, not operational services.
+The current firmware preserves the interactive menu and request-correlated TCP framing. EDGE and FABRIC are independent clients, not prerequisites for SENTINEL's boot. Native C5 MQTT is not enabled in the current baseline. NEXUS remains planned. OBSERVER R01 is a separate host-side candidate for concurrent TCP and BLE observation, SQLite history and an HTTP dashboard; physical deployment is unconfirmed. Dedicated CHRONICLE infrastructure remains planned.
 
 ## Hardware and toolchain
 
@@ -33,7 +36,7 @@ The current firmware preserves the interactive menu and request-correlated TCP f
 | USB | Native USB-Serial/JTAG |
 | Toolchain | Arduino-ESP32 4.0.0, esptool 5.3.1 |
 | BLE backend | NimBLE enabled in the installed C5 SDK for both inspected QSPI variants |
-| External RAM | Runtime usable PSRAM capacity not yet verified |
+| External RAM | No allocator-visible PSRAM reported in four BLE observations; exact capacity and physical configuration unverified |
 | Application partition | 3,145,728 bytes |
 | Application usage | 1,822,291 bytes (57.93%); 1,323,437 bytes remaining |
 | Compiler RAM accounting | 129,148 / 327,680 bytes (39.41%); 198,532 bytes remaining before runtime allocations |
@@ -98,7 +101,26 @@ This is a partial run, not a completed endurance test. The intermittent historic
 
 The candidate is intended to broadcast an eight-byte little-endian health record in legacy service data under UUID `5c4e2101-7ac0-4b9a-8a13-d652731c9001`. The payload comprises a schema byte, flags byte, 16-bit sequence number and 32-bit uptime. The nominal sampling interval is 30 seconds, and advertising interval is 1–1.2 seconds. The payload excludes Wi-Fi credentials and network identifiers. It is public and unauthenticated, not proof of device identity or authorization.
 
-The experiment reserves the BLE stack for advertising. It uses memory protection and radio coordination logic; exact hardware timings and runtime behavior are unverified. BLE initialization occurs in the service loop, so startup latency and subsequent radio operation require measurement. Actual BLE reception, advancing sequence, operation without Wi-Fi, and coexistence remain acceptance gates.
+The experiment reserves the BLE stack for advertising. It uses memory protection and radio coordination logic; exact hardware timings and runtime behavior are unverified. BLE initialization occurs in the service loop, so startup latency and subsequent radio operation require measurement. Physical BLE reception and advancing sequence have been demonstrated. Startup latency, operation without Wi-Fi, sustained-session deferral and simultaneous TCP/BLE qualification remain open.
+
+### Physical BLE evidence (2026-12-11)
+
+The Mac received four matching eight-byte service-data records using Bleak 3.1.0 and CoreBluetooth during a 120-second scan.
+
+| Local receipt | RSSI (dBm) | Schema | Flags | Sequence | Uptime (s) | Raw payload |
+|---|---:|---:|---:|---:|---:|---|
+| 13:34:52 | -29 | 1 | 0x05 | 5 | 125 | `010505007d000000` |
+| 13:35:38 | -35 | 1 | 0x05 | 6 | 155 | `010506009b000000` |
+| 13:35:52 | -34 | 1 | 0x05 | 7 | 185 | `01050700b9000000` |
+| 13:36:23 | -35 | 1 | 0x05 | 8 | 215 | `01050800d7000000` |
+
+Consecutive sequence values and exact 30-second uptime increments establish autonomous refresh in this observed window. Host reception intervals differ from device sampling intervals. Mean RSSI was -33.25 dBm; range and packet delivery rate are not established. Per the reported flag mapping, 0x05 indicates Wi-Fi connected, no allocator-visible PSRAM and internal free heap below 64 KiB. Exact memory values, physical PSRAM presence and configuration remain unverified. Native MQTT was disabled in the preceding baseline; no active MQTT connection is established by these records.
+
+The supplied source review identifies a session-active interlock deferring BLE initialization and refresh, with BLE tick preceding TCP service. Sustained sessions may therefore defer fresh payloads. Initialization can still overlap an incoming connection before acceptance. Separate boot, sustained-session and simultaneous-load tests are needed.
+
+### Host observer candidate
+
+OBSERVER R01.0 was prepared separately to combine randomized framed PING probes, BLE callbacks, SQLite persistence and a loopback dashboard. Its earlier reported 10/10 host-test result is not independent hardware qualification. Deployment and simultaneous physical operation remain unconfirmed. The next engineering gate is concurrent observation, runtime memory measurement and sustained-session characterization.
 
 ## Acceptance register
 
@@ -108,8 +130,8 @@ The experiment reserves the BLE stack for advertising. It uses memory protection
 - [x] Wi-Fi reachability and TCP listener
 - [x] Complete matching PING and VERSION frames
 - [x] First 38 supplied repeated PING transactions
-- [ ] BLE service-data reception from an independent receiver
-- [ ] Payload sequence progression across sampling intervals
+- [x] BLE service-data reception from an independent receiver
+- [x] Payload sequence progression across sampling intervals
 - [ ] Internal free/minimum heap, largest free block, usable PSRAM
 - [ ] Simultaneous BLE reception and TCP performance measurement
 - [ ] Comparable BLE-disabled baseline and randomized polling endurance
@@ -118,7 +140,7 @@ The experiment reserves the BLE stack for advertising. It uses memory protection
 
 ## Roadmap
 
-1. **v7.1.1 BLE HEALTH qualification:** validate real advertisements, runtime memory and coexistence; preserve the known-good recovery sketch.
+1. **v7.1.1 BLE HEALTH qualification:** physical advertisements and refresh verified; measure runtime memory and qualify coexistence; preserve the known-good recovery sketch.
 2. **Session reliability:** reproduce and classify historical stalls with phase-aware, bounded PING probes and correlated device logs. Do not claim resolution from a partial successful run.
 3. **R03.4 SERVICE:** dedicated host sampling worker, deterministic observation IDs, separation of sample and publication identity, 30-second cadence, 75-second freshness, read-only HTTP health, conservative subprocess ownership and orderly shutdown. No embedded firmware changes required by this host release.
 4. **BLE SERVICE:** authenticated, read-only GATT diagnostics and explicitly enrolled sensor integration after advertising qualification.
