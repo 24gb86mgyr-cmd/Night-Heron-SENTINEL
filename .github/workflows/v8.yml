@@ -1,0 +1,23 @@
+name: CENTINEL v8 candidate
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: c++ -std=c++17 -Wall -Wextra -Werror tests/protocol.cpp -o /tmp/nh-protocol && /tmp/nh-protocol
+      - run: python3 -m unittest discover -s tests -v
+  esp32c5:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+      - run: arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+      - run: arduino-cli core install esp32:esp32@4.0.0 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+      - run: arduino-cli compile --fqbn esp32:esp32:esp32c5:PartitionScheme=huge_app,CDCOnBoot=cdc --output-dir build firmware/CentinelV8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: centinel-v8-unconfigured-build
+          path: build/
