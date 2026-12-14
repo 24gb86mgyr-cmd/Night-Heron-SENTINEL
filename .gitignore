@@ -1,0 +1,7 @@
+firmware/CentinelV8/LocalConfig.h
+*.key
+*.bin
+*.elf
+*.sqlite*
+__pycache__/
+build/
