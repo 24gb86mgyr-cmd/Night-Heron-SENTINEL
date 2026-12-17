@@ -2,7 +2,6 @@
 #include <WiFi.h>
 #include <time.h>
 #include <esp_system.h>
-#include <esp_wifi.h>
 #if __has_include("LocalConfig.h")
 #include "LocalConfig.h"
 #else
@@ -11,6 +10,7 @@
 #include "src/Protocol.h"
 #include "src/NexusLink.h"
 #include "src/BleHealth.h"
+#include <esp_wifi.h> // after Protocol.h: esp_wifi.h pulls a system LINE_MAX macro that clashes with nh::LINE_MAX
 static constexpr char VERSION[]="v8.0.1-nexus-ble-candidate";
 static nh::NexusLink nexus;
 static nh::BleHealth ble;
