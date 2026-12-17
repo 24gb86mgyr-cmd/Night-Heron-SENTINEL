@@ -2,6 +2,7 @@
 #include <WiFi.h>
 #include <time.h>
 #include <esp_system.h>
+#include <esp_wifi.h>
 #if __has_include("LocalConfig.h")
 #include "LocalConfig.h"
 #else
@@ -9,13 +10,15 @@
 #endif
 #include "src/Protocol.h"
 #include "src/NexusLink.h"
-static constexpr char VERSION[]="v8.0.0-nexus-candidate";
+#include "src/BleHealth.h"
+static constexpr char VERSION[]="v8.0.1-nexus-ble-candidate";
 static nh::NexusLink nexus;
+static nh::BleHealth ble;
 static WiFiServer server(2323,1);
 static WiFiClient peer;
 static nh::Line tcpLine,usbLine;
 static IPAddress nexusIP,phosphorIP;
-static bool listening=false,configured=false,phosphorAllowed=false;
+static bool listening=false,configured=false,phosphorAllowed=false,bleStarted=false;
 static uint32_t lastPeer=0,acceptedAt=0,lastReconnect=0,served=0;
 static const char* band(){int c=WiFi.channel();return c>=1&&c<=14?"2.4 GHz":c>14?"5 GHz":"UNKNOWN";}
 static void info(Print& out){out.printf("Chip: ESP32-C5\nFirmware: %s\nIP: %s\nRSSI: %d\nFree heap: %lu\n",VERSION,WiFi.localIP().toString().c_str(),int(WiFi.RSSI()),(unsigned long)ESP.getFreeHeap());}
@@ -34,9 +37,10 @@ static bool dispatch(const char* cmd,Print& out){
  else if(!strcmp(cmd,"NETINFO"))out.printf("IP: %s\nGateway: %s\nSubnet: %s\nRSSI: %d\n",WiFi.localIP().toString().c_str(),WiFi.gatewayIP().toString().c_str(),WiFi.subnetMask().toString().c_str(),int(WiFi.RSSI()));
  else if(!strcmp(cmd,"MYAP")){out.printf("Associated AP only (no scan)\nSSID: %s\nChannel: %d\nRSSI: %d\n",WiFi.SSID().c_str(),int(WiFi.channel()),int(WiFi.RSSI()));}
  else if(!strcmp(cmd,"TIME")){time_t t=time(nullptr);if(t<1704067200)out.println("ERR CLOCK NOT SYNCHRONIZED");else out.printf("UTC epoch: %lld\n",(long long)t);}
- else if(!strcmp(cmd,"CAPS"))out.println("TCP=FRAMED_READ_ONLY\nNEXUS=HMAC_TELEMETRY_V1\nWIFI=ASSOCIATION_DIAGNOSTICS\nBLE=NOT_IMPLEMENTED\nZIGBEE=NOT_IMPLEMENTED\nTHREAD=NOT_IMPLEMENTED\nLORA=EXTERNAL_PHOSPHOR\nCAPTURE=NOT_IMPLEMENTED\nSCAN=NOT_IMPLEMENTED");
+ else if(!strcmp(cmd,"CAPS")){out.println("TCP=FRAMED_READ_ONLY\nNEXUS=HMAC_TELEMETRY_V1\nWIFI=ASSOCIATION_DIAGNOSTICS");out.printf("BLE=%s\n",ble.up()?"HEALTH_ADV_NONCONN":"HEALTH_ADV_NONCONN_DOWN");out.println("ZIGBEE=NOT_IMPLEMENTED\nTHREAD=NOT_IMPLEMENTED\nLORA=EXTERNAL_PHOSPHOR\nCAPTURE=NOT_IMPLEMENTED\nSCAN=NOT_IMPLEMENTED");}
  else if(!strcmp(cmd,"BRIDGE STATUS"))out.printf("Bridge: READ_ONLY\nConnections: %lu\nNEXUS: %s\n",(unsigned long)served,nexus.state(millis()));
- else if(!strcmp(cmd,"BLE STATUS")||!strcmp(cmd,"BASELINE STATUS")||!strcmp(cmd,"ENOW STATUS")||!strcmp(cmd,"TARGET SHOW"))out.println("ERR NOT IMPLEMENTED IN V8 CANDIDATE");
+ else if(!strcmp(cmd,"BLE STATUS"))ble.status(out);
+ else if(!strcmp(cmd,"BASELINE STATUS")||!strcmp(cmd,"ENOW STATUS")||!strcmp(cmd,"TARGET SHOW"))out.println("ERR NOT IMPLEMENTED IN V8 CANDIDATE");
  else if(!strcmp(cmd,"HELP")||!strcmp(cmd,"HELP ALL")||!strcmp(cmd,"MENU")||!strcmp(cmd,"DICT")||!strcmp(cmd,"COMMANDS"))out.println(HELP);
  else if(!strcmp(cmd,"README")||!strcmp(cmd,"ABOUT"))out.println("CENTINEL V8 / NEXUS-aware engineering candidate; reduced command subset. No LoRa hardware on C5.");
  else if(!strcmp(cmd,"ETHICS"))out.println("Authorized equipment only; read-only diagnostics; no remote shell or capture.");
@@ -59,7 +63,8 @@ void setup(){
  configured=NH_WIFI_SSID[0]&&NH_WIFI_PASSWORD[0]&&nexusIP.fromString(NH_NEXUS_IP)&&nexus.configure(NH_NEXUS_IP,NH_TELEMETRY_KEY);
  phosphorAllowed=phosphorIP.fromString(NH_PHOSPHOR_IP)&&phosphorIP!=IPAddress(0,0,0,0);
  Serial.printf("CENTINEL %s\nConfiguration: %s\n",VERSION,configured?"READY":"LOCAL CONFIG REQUIRED");
- if(configured){WiFi.mode(WIFI_STA);WiFi.persistent(false);WiFi.setAutoReconnect(true);WiFi.setHostname("centinel");WiFi.begin(NH_WIFI_SSID,NH_WIFI_PASSWORD);lastReconnect=millis();}
+ Serial.printf("Boot free heap: %lu  PSRAM: %lu\n",(unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getPsramSize());
+ if(configured){WiFi.mode(WIFI_STA);WiFi.persistent(false);WiFi.setAutoReconnect(true);WiFi.setHostname("centinel");WiFi.begin(NH_WIFI_SSID,NH_WIFI_PASSWORD);esp_err_t ps=esp_wifi_set_ps(WIFI_PS_NONE);Serial.printf("WIFI_PS_NONE: %s\n",ps==ESP_OK?"OK":esp_err_to_name(ps));lastReconnect=millis();}
 }
 void loop(){
  uint32_t now=millis();for(unsigned i=0;i<128&&Serial.available();++i){int c=Serial.read();if(c<0)break;int result=usbLine.feed(uint8_t(c));if(result){if(result>0)execute(usbLine,Serial);else Serial.println("ERR LINE LIMIT");usbLine.reset();}}
@@ -67,5 +72,7 @@ void loop(){
  if(up&&!listening){server.begin();listening=bool(server);if(listening){server.setNoDelay(true);configTime(0,0,"pool.ntp.org");Serial.printf("TCP READY %s:2323\n",WiFi.localIP().toString().c_str());}}
  if(!up&&listening){closePeer();server.end();listening=false;}
  if(configured&&!up&&nh::elapsed(now,lastReconnect,30000)){lastReconnect=now;WiFi.reconnect();}
+ if(up&&!bleStarted){ble.begin(up,now);bleStarted=true;}
+ ble.tick(up,now);
  if(up&&listening)serve(now);nexus.tick(now,up);delay(2);
 }
