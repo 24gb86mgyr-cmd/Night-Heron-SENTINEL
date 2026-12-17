@@ -8,6 +8,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: c++ -std=c++17 -Wall -Wextra -Werror tests/protocol.cpp -o /tmp/nh-protocol && /tmp/nh-protocol
+      - run: c++ -std=c++17 -Wall -Wextra -Werror tests/ble_health.cpp -o /tmp/nh-ble && /tmp/nh-ble
       - run: python3 -m unittest discover -s tests -v
   esp32c5:
     runs-on: ubuntu-latest

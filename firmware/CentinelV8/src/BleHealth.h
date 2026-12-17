@@ -1,0 +1,96 @@
+#pragma once
+#include <stddef.h>
+#include <stdint.h>
+// SENTINEL BLE health beacon for CENTINEL v8.
+//
+// Non-connectable legacy service-data advertisement carrying an 8-byte,
+// little-endian health record under a fixed 128-bit UUID. Continuity with the
+// v7.1.1-ble-health-core4 beacon so existing CoreBluetooth/Bleak decoders match:
+//   byte[0]   schema
+//   byte[1]   flags
+//   byte[2:4] sequence   (u16 LE)
+//   byte[4:8] uptime sec (u32 LE)
+// Observed v7.1.1 record "010505007d000000" = schema 1, flags 0x05, seq 5, 125 s.
+//
+// Unlike v7.1.1 the beacon is NOT interlocked with the TCP session: it is
+// started once Wi-Fi is up and refreshed on a fixed timer in loop(), so a
+// sustained TCP session can no longer defer fresh payloads.
+namespace nh {
+
+constexpr char     BLE_HEALTH_UUID[]  = "5c4e2101-7ac0-4b9a-8a13-d652731c9001";
+constexpr uint8_t  BLE_HEALTH_SCHEMA  = 1;
+constexpr uint32_t BLE_REFRESH_MS     = 30000; // payload refresh cadence
+constexpr uint8_t  HF_WIFI            = 0x01;   // Wi-Fi associated
+constexpr uint8_t  HF_PSRAM           = 0x02;   // PSRAM allocator-visible
+constexpr uint8_t  HF_HEAPLOW         = 0x04;   // free heap below threshold
+constexpr uint32_t HF_HEAPLOW_BYTES   = 65536;
+
+// Pure, host-testable payload packer (little-endian, 8 bytes).
+inline void packHealth(uint8_t schema, uint8_t flags, uint16_t seq, uint32_t uptimeSec, uint8_t out[8]){
+ out[0]=schema; out[1]=flags;
+ out[2]=uint8_t(seq); out[3]=uint8_t(seq>>8);
+ out[4]=uint8_t(uptimeSec); out[5]=uint8_t(uptimeSec>>8);
+ out[6]=uint8_t(uptimeSec>>16); out[7]=uint8_t(uptimeSec>>24);
+}
+inline uint8_t healthFlags(bool wifi, bool psram, uint32_t freeHeap){
+ uint8_t f=0; if(wifi)f|=HF_WIFI; if(psram)f|=HF_PSRAM; if(freeHeap<HF_HEAPLOW_BYTES)f|=HF_HEAPLOW; return f;
+}
+inline void hexlify(const uint8_t* b, size_t n, char* out){
+ const char* h="0123456789abcdef";
+ for(size_t i=0;i<n;i++){out[i*2]=h[b[i]>>4];out[i*2+1]=h[b[i]&15];}
+ out[n*2]=0;
+}
+
+} // namespace nh
+
+#if defined(ARDUINO)
+#include <Arduino.h>
+#include <BLE.h>       // Arduino-ESP32 4.0.0 BLE (NimBLE-backed): BLEClass BLE, BTStatus, BLEAdvType
+#include "Protocol.h"  // nh::elapsed
+namespace nh {
+// Scheduling, payload build, sensing and status are host-logic; the radio calls
+// are implemented against the Arduino-ESP32 4.0.0 BLE API (verified against the
+// 4.0.0 library source, libraries/BLE/src). Coexistence with Wi-Fi/TCP and PSRAM
+// enumeration remain to be confirmed on hardware.
+class BleHealth {
+ bool started_=false, radio_=false;
+ uint16_t seq_=0; uint32_t lastRefresh_=0; uint8_t flags_=0; uint8_t payload_[8]{};
+ void build(bool wifi, uint32_t now){
+  flags_=healthFlags(wifi, ESP.getPsramSize()>0, ESP.getFreeHeap());
+  packHealth(BLE_HEALTH_SCHEMA, flags_, seq_, now/1000, payload_);
+ }
+ // Bring up the controller and start non-connectable health advertising.
+ bool advStart(const uint8_t* payload, size_t n){
+  if(BLE.begin("centinel")!=BTStatus::OK) return false;
+  BLEAdvertising adv=BLE.getAdvertising();
+  adv.setType(BLEAdvType::NonConnectable);
+  adv.setScanResponse(false);
+  adv.setInterval(1000,1200); // ms
+  BLEAdvertisementData data;
+  data.setServiceData(BLEUUID(BLE_HEALTH_UUID), payload, n);
+  adv.setAdvertisementData(data);
+  return adv.start()==BTStatus::OK;
+ }
+ // Replace the advertised service data with a fresh payload. Non-blocking.
+ bool advRefresh(const uint8_t* payload, size_t n){
+  BLEAdvertising adv=BLE.getAdvertising();
+  adv.stop();
+  BLEAdvertisementData data;
+  data.setServiceData(BLEUUID(BLE_HEALTH_UUID), payload, n);
+  adv.setAdvertisementData(data);
+  return adv.start()==BTStatus::OK;
+ }
+ public:
+ void begin(bool wifi, uint32_t now){ build(wifi, now); radio_=advStart(payload_, sizeof payload_); started_=true; lastRefresh_=now; }
+ void tick(bool wifi, uint32_t now){ if(!started_||!elapsed(now,lastRefresh_,BLE_REFRESH_MS))return; lastRefresh_=now; ++seq_; build(wifi, now); if(radio_)radio_=advRefresh(payload_, sizeof payload_); }
+ bool running() const { return started_&&radio_; }
+ void status(Print& out) const {
+  char hex[17]; hexlify(payload_, 8, hex);
+  out.printf("BLE: %s\nMode: NON-CONNECTABLE health adv\nUUID: %s\nInterval: ~1000-1200 ms\nRefresh: %lu s\nSeq: %u\nFlags: 0x%02x (wifi=%d psram=%d heaplow=%d)\nPayload: %s\n",
+   started_?(radio_?"ADVERTISING":"INIT FAILED"):"STOPPED",
+   BLE_HEALTH_UUID,(unsigned long)(BLE_REFRESH_MS/1000),unsigned(seq_),unsigned(flags_),
+   (flags_&HF_WIFI)?1:0,(flags_&HF_PSRAM)?1:0,(flags_&HF_HEAPLOW)?1:0,hex);
+ }
+};
+} // namespace nh
+#endif

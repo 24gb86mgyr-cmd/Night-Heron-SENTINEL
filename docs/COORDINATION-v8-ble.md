@@ -36,12 +36,14 @@ Priority order: stability first, functional modules second, consolidation third.
 - flags: bit0 Wi-Fi assoc, bit1 PSRAM allocator-visible, bit2 free heap < 64 KiB.
 - Reference vector (2026-12-11): `010505007d000000`. The host test asserts this layout.
 
-## Outstanding: BLE radio transport
-`advStart()` / `advRefresh()` in `BleHealth.h` are isolated stubs returning false; `BLE STATUS`
-reports `PENDING (radio port)`. The original `ESP32C5_BleHealth_Core4.ino` was **not found** in
-any of the four repos' main branches (confirmed by the GPT track, 2026-12-16); the exact Core-4
-advertising calls are unrecovered. Decision: implement against the real Arduino-ESP32 4.0.0 BLE
-source and verify by target compilation (CI), not reconstruct from memory.
+## BLE radio transport (implemented; verification pending)
+`advStart()` / `advRefresh()` in `BleHealth.h` are implemented against the Arduino-ESP32 4.0.0
+BLE API, checked symbol-by-symbol against the 4.0.0 library source (`libraries/BLE/src`):
+`BLE.begin`, `BLE.getAdvertising`, `BLEAdvType::NonConnectable`, `setInterval(ms,ms)`,
+`BLEAdvertisementData::setServiceData`, `BLEUUID(const char*)`, `BTStatus::OK`. The original
+`ESP32C5_BleHealth_Core4.ino` was **not found** in any of the four repos' main branches
+(confirmed by the GPT track, 2026-12-16), so this was built from the real library source rather
+than recovered. Still pending: the esp32c5 target compile (CI) and all hardware checks.
 
 Contract:
 - `advStart(payload,8)`: init (name "centinel"), non-connectable undirected adv, ~1000–1200 ms,
@@ -71,6 +73,6 @@ Contract:
 - [ ] PSRAM enumeration confirmed on the N8R8 (beacon flag bit1 / boot log).
 
 ## Version plan
-`VERSION` stays `v8.0.0-nexus-candidate` while the transport is stubbed. On a working,
-compile-verified transport, bump to `v8.0.1-nexus-ble-candidate`. Not stable until hardware
+`VERSION` stays `v8.0.0-nexus-candidate` until the esp32c5 CI compile is green, then bump to
+`v8.0.1-nexus-ble-candidate`. Not stable until hardware
 qualification passes; do not merge to `main` before compile + review.
