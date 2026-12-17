@@ -11,6 +11,7 @@
 #include "src/Protocol.h"
 #include "src/NexusLink.h"
 #include "src/BleHealth.h"
+#include "src/TxGuard.h"
 static constexpr char VERSION[]="v8.0.1-nexus-ble-candidate";
 static nh::NexusLink nexus;
 static nh::BleHealth ble;
@@ -54,9 +55,11 @@ static void closePeer(){peer.stop();tcpLine.reset();}
 static void serve(uint32_t now){
  if(!peer.connected()){closePeer();WiFiClient incoming=server.accept();if(!incoming)return;
   if(incoming.remoteIP()!=nexusIP&&(!phosphorAllowed||incoming.remoteIP()!=phosphorIP)){incoming.stop();return;}
-  peer=incoming;peer.setNoDelay(true);lastPeer=acceptedAt=now;++served;peer.printf("ESP32-C5 READY [%s]\n",VERSION);}
+  peer=incoming;peer.setNoDelay(true);nh::keepalive(peer);lastPeer=acceptedAt=now;++served;
+  nh::TxGuard banner(peer);banner.printf("ESP32-C5 READY [%s]\n",VERSION);if(banner.dead()){closePeer();return;}}
  if(nh::elapsed(now,lastPeer,5000)||nh::elapsed(now,acceptedAt,30000)){closePeer();return;}
- for(unsigned i=0;i<128&&peer.available();++i){int ch=peer.read();if(ch<0)break;lastPeer=now;int result=tcpLine.feed(uint8_t(ch));if(result){bool keep=result>0?execute(tcpLine,peer):false;tcpLine.reset();if(!keep){closePeer();break;}}}
+ nh::TxGuard out(peer);
+ for(unsigned i=0;i<128&&peer.available();++i){int ch=peer.read();if(ch<0)break;lastPeer=now;int result=tcpLine.feed(uint8_t(ch));if(result){bool keep=result>0?execute(tcpLine,out):false;tcpLine.reset();if(!keep||out.dead()){closePeer();break;}}}
 }
 void setup(){
  Serial.begin(115200);
