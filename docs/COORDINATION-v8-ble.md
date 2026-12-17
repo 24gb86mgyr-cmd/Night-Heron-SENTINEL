@@ -81,6 +81,5 @@ Contract:
 - [ ] PSRAM enumeration confirmed on the N8R8 (beacon flag bit1 / boot log).
 
 ## Version plan
-`VERSION` stays `v8.0.0-nexus-candidate` until the esp32c5 CI compile is green, then bump to
-`v8.0.1-nexus-ble-candidate`. Not stable until hardware
-qualification passes; do not merge to `main` before compile + review.
+`VERSION` is `v8.0.1-nexus-ble-candidate` as of this PR; CI compiles that string. Not stable
+until hardware qualification passes; do not merge to `main` before compile + review.

@@ -11,7 +11,7 @@
 #include "src/Protocol.h"
 #include "src/NexusLink.h"
 #include "src/BleHealth.h"
-static constexpr char VERSION[]="v8.0.0-nexus-candidate";
+static constexpr char VERSION[]="v8.0.1-nexus-ble-candidate";
 static nh::NexusLink nexus;
 static nh::BleHealth ble;
 static WiFiServer server(2323,1);
