@@ -64,7 +64,7 @@ void setup(){
  phosphorAllowed=phosphorIP.fromString(NH_PHOSPHOR_IP)&&phosphorIP!=IPAddress(0,0,0,0);
  Serial.printf("CENTINEL %s\nConfiguration: %s\n",VERSION,configured?"READY":"LOCAL CONFIG REQUIRED");
  Serial.printf("Boot free heap: %lu  PSRAM: %lu\n",(unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getPsramSize());
- if(configured){WiFi.mode(WIFI_STA);WiFi.persistent(false);WiFi.setAutoReconnect(true);WiFi.setHostname("centinel");WiFi.begin(NH_WIFI_SSID,NH_WIFI_PASSWORD);esp_wifi_set_ps(WIFI_PS_NONE);lastReconnect=millis();}
+ if(configured){WiFi.mode(WIFI_STA);WiFi.persistent(false);WiFi.setAutoReconnect(true);WiFi.setHostname("centinel");WiFi.begin(NH_WIFI_SSID,NH_WIFI_PASSWORD);esp_err_t ps=esp_wifi_set_ps(WIFI_PS_NONE);Serial.printf("WIFI_PS_NONE: %s\n",ps==ESP_OK?"OK":esp_err_to_name(ps));lastReconnect=millis();}
 }
 void loop(){
  uint32_t now=millis();for(unsigned i=0;i<128&&Serial.available();++i){int c=Serial.read();if(c<0)break;int result=usbLine.feed(uint8_t(c));if(result){if(result>0)execute(usbLine,Serial);else Serial.println("ERR LINE LIMIT");usbLine.reset();}}

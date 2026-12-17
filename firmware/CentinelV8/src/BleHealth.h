@@ -48,47 +48,58 @@ inline void hexlify(const uint8_t* b, size_t n, char* out){
 #include <BLE.h>       // Arduino-ESP32 4.0.0 BLE (NimBLE-backed): BLEClass BLE, BTStatus, BLEAdvType
 #include "Protocol.h"  // nh::elapsed
 namespace nh {
-// Scheduling, payload build, sensing and status are host-logic; the radio calls
-// are implemented against the Arduino-ESP32 4.0.0 BLE API (verified against the
-// 4.0.0 library source, libraries/BLE/src). Coexistence with Wi-Fi/TCP and PSRAM
-// enumeration remain to be confirmed on hardware.
+// Radio calls implemented against the Arduino-ESP32 4.0.0 BLE API, verified
+// against the 4.0.0 library source (libraries/BLE/src). Coexistence with
+// Wi-Fi/TCP and PSRAM enumeration remain to be confirmed on hardware.
 class BleHealth {
- bool started_=false, radio_=false;
- uint16_t seq_=0; uint32_t lastRefresh_=0; uint8_t flags_=0; uint8_t payload_[8]{};
+ bool started_=false, radio_=false, lastRefreshOk_=false;
+ uint16_t seq_=0, refreshFails_=0;
+ uint32_t lastRefresh_=0; uint8_t flags_=0; uint8_t payload_[8]{};
  void build(bool wifi, uint32_t now){
   flags_=healthFlags(wifi, ESP.getPsramSize()>0, ESP.getFreeHeap());
   packHealth(BLE_HEALTH_SCHEMA, flags_, seq_, now/1000, payload_);
  }
- // Bring up the controller and start non-connectable health advertising.
+ // 29-byte legacy structure: flags AD (3) + 128-bit service-data AD (26). A
+ // local-name field would push past the 31-byte legacy limit, so none is added.
+ BLEAdvertisementData advData(const uint8_t* payload, size_t n) const {
+  BLEAdvertisementData d;
+  d.setFlags(BLEAdvFlag::BrEdrNotSupported); // LE-only beacon
+  d.setServiceData(BLEUUID(BLE_HEALTH_UUID), payload, n);
+  return d;
+ }
  bool advStart(const uint8_t* payload, size_t n){
   if(BLE.begin("centinel")!=BTStatus::OK) return false;
   BLEAdvertising adv=BLE.getAdvertising();
   adv.setType(BLEAdvType::NonConnectable);
   adv.setScanResponse(false);
   adv.setInterval(1000,1200); // ms
-  BLEAdvertisementData data;
-  data.setServiceData(BLEUUID(BLE_HEALTH_UUID), payload, n);
-  adv.setAdvertisementData(data);
+  adv.setAdvertisementData(advData(payload,n));
   return adv.start()==BTStatus::OK;
  }
- // Replace the advertised service data with a fresh payload. Non-blocking.
+ // start() internally stops-and-re-arms if already advertising (verified in the
+ // 4.0.0 NimBLE backend), so refreshing the payload needs no explicit stop().
  bool advRefresh(const uint8_t* payload, size_t n){
   BLEAdvertising adv=BLE.getAdvertising();
-  adv.stop();
-  BLEAdvertisementData data;
-  data.setServiceData(BLEUUID(BLE_HEALTH_UUID), payload, n);
-  adv.setAdvertisementData(data);
+  adv.setAdvertisementData(advData(payload,n));
   return adv.start()==BTStatus::OK;
  }
  public:
- void begin(bool wifi, uint32_t now){ build(wifi, now); radio_=advStart(payload_, sizeof payload_); started_=true; lastRefresh_=now; }
- void tick(bool wifi, uint32_t now){ if(!started_||!elapsed(now,lastRefresh_,BLE_REFRESH_MS))return; lastRefresh_=now; ++seq_; build(wifi, now); if(radio_)radio_=advRefresh(payload_, sizeof payload_); }
- bool running() const { return started_&&radio_; }
+ void begin(bool wifi, uint32_t now){ build(wifi, now); radio_=advStart(payload_, sizeof payload_); lastRefreshOk_=radio_; started_=true; lastRefresh_=now; }
+ // Refresh on a fixed cadence, independent of TCP session state. A failed refresh
+ // does not tear the controller down: the next attempt comes one interval later
+ // (bounded-rate recovery, non-blocking), and the failure count stays visible.
+ void tick(bool wifi, uint32_t now){
+  if(!started_||!radio_||!elapsed(now,lastRefresh_,BLE_REFRESH_MS)) return;
+  lastRefresh_=now; ++seq_; build(wifi, now);
+  lastRefreshOk_=advRefresh(payload_, sizeof payload_);
+  if(lastRefreshOk_) refreshFails_=0; else ++refreshFails_;
+ }
+ bool running() const { return started_&&radio_&&lastRefreshOk_; }
  void status(Print& out) const {
   char hex[17]; hexlify(payload_, 8, hex);
-  out.printf("BLE: %s\nMode: NON-CONNECTABLE health adv\nUUID: %s\nInterval: ~1000-1200 ms\nRefresh: %lu s\nSeq: %u\nFlags: 0x%02x (wifi=%d psram=%d heaplow=%d)\nPayload: %s\n",
-   started_?(radio_?"ADVERTISING":"INIT FAILED"):"STOPPED",
-   BLE_HEALTH_UUID,(unsigned long)(BLE_REFRESH_MS/1000),unsigned(seq_),unsigned(flags_),
+  const char* st = !started_?"STOPPED":!radio_?"INIT FAILED":lastRefreshOk_?"ADVERTISING":"REFRESH FAILING";
+  out.printf("BLE: %s\nMode: NON-CONNECTABLE health adv\nUUID: %s\nAD bytes: 29 (flags + 128-bit service data)\nInterval: ~1000-1200 ms\nRefresh: %lu s (consecutive fails: %u)\nSeq: %u\nFlags: 0x%02x (wifi=%d psram=%d heaplow=%d)\nPayload: %s\n",
+   st,BLE_HEALTH_UUID,(unsigned long)(BLE_REFRESH_MS/1000),unsigned(refreshFails_),unsigned(seq_),unsigned(flags_),
    (flags_&HF_WIFI)?1:0,(flags_&HF_PSRAM)?1:0,(flags_&HF_HEAPLOW)?1:0,hex);
  }
 };

@@ -45,6 +45,14 @@ BLE API, checked symbol-by-symbol against the 4.0.0 library source (`libraries/B
 (confirmed by the GPT track, 2026-12-16), so this was built from the real library source rather
 than recovered. Still pending: the esp32c5 target compile (CI) and all hardware checks.
 
+4.0.0 source findings (`libraries/BLE/src`):
+- Advertisement = flags AD (3 B, LE-only `BrEdrNotSupported`) + 128-bit service-data AD (26 B)
+  = 29 B; no local-name field (would exceed the 31 B legacy limit).
+- Refresh needs no explicit `stop()`: `BLEAdvertising::start()` stops-and-re-arms if already
+  advertising, so `setAdvertisementData()` + `start()` applies a fresh payload.
+- A failed refresh retries at the next 30 s interval (bounded-rate, non-blocking); a failed
+  `BLE.begin()` latches `INIT FAILED` with no retry. `esp_wifi_set_ps()` return is checked + logged.
+
 Contract:
 - `advStart(payload,8)`: init (name "centinel"), non-connectable undirected adv, ~1000–1200 ms,
   legacy service data {UUID above, payload}, start. Non-blocking. Return true on success.
