@@ -94,6 +94,7 @@ class BleHealth {
   lastRefreshOk_=advRefresh(payload_, sizeof payload_);
   if(lastRefreshOk_) refreshFails_=0; else ++refreshFails_;
  }
+ bool up() const { return started_&&radio_; }           // controller initialized + advertising armed
  bool running() const { return started_&&radio_&&lastRefreshOk_; }
  void status(Print& out) const {
   char hex[17]; hexlify(payload_, 8, hex);

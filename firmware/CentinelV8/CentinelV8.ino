@@ -37,7 +37,7 @@ static bool dispatch(const char* cmd,Print& out){
  else if(!strcmp(cmd,"NETINFO"))out.printf("IP: %s\nGateway: %s\nSubnet: %s\nRSSI: %d\n",WiFi.localIP().toString().c_str(),WiFi.gatewayIP().toString().c_str(),WiFi.subnetMask().toString().c_str(),int(WiFi.RSSI()));
  else if(!strcmp(cmd,"MYAP")){out.printf("Associated AP only (no scan)\nSSID: %s\nChannel: %d\nRSSI: %d\n",WiFi.SSID().c_str(),int(WiFi.channel()),int(WiFi.RSSI()));}
  else if(!strcmp(cmd,"TIME")){time_t t=time(nullptr);if(t<1704067200)out.println("ERR CLOCK NOT SYNCHRONIZED");else out.printf("UTC epoch: %lld\n",(long long)t);}
- else if(!strcmp(cmd,"CAPS"))out.println("TCP=FRAMED_READ_ONLY\nNEXUS=HMAC_TELEMETRY_V1\nWIFI=ASSOCIATION_DIAGNOSTICS\nBLE=HEALTH_ADV_NONCONN\nZIGBEE=NOT_IMPLEMENTED\nTHREAD=NOT_IMPLEMENTED\nLORA=EXTERNAL_PHOSPHOR\nCAPTURE=NOT_IMPLEMENTED\nSCAN=NOT_IMPLEMENTED");
+ else if(!strcmp(cmd,"CAPS")){out.println("TCP=FRAMED_READ_ONLY\nNEXUS=HMAC_TELEMETRY_V1\nWIFI=ASSOCIATION_DIAGNOSTICS");out.printf("BLE=%s\n",ble.up()?"HEALTH_ADV_NONCONN":"HEALTH_ADV_NONCONN_DOWN");out.println("ZIGBEE=NOT_IMPLEMENTED\nTHREAD=NOT_IMPLEMENTED\nLORA=EXTERNAL_PHOSPHOR\nCAPTURE=NOT_IMPLEMENTED\nSCAN=NOT_IMPLEMENTED");}
  else if(!strcmp(cmd,"BRIDGE STATUS"))out.printf("Bridge: READ_ONLY\nConnections: %lu\nNEXUS: %s\n",(unsigned long)served,nexus.state(millis()));
  else if(!strcmp(cmd,"BLE STATUS"))ble.status(out);
  else if(!strcmp(cmd,"BASELINE STATUS")||!strcmp(cmd,"ENOW STATUS")||!strcmp(cmd,"TARGET SHOW"))out.println("ERR NOT IMPLEMENTED IN V8 CANDIDATE");
