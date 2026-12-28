@@ -1,0 +1,17 @@
+[Unit]
+Description=Night Heron NEXUS BLE gateway
+After=bluetooth.service
+Requires=bluetooth.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -m nh_nexus
+WorkingDirectory=/opt/nh-nexus
+Environment=PYTHONPATH=/opt/nh-nexus
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=bluetooth.target

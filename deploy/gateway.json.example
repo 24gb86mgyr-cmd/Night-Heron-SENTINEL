@@ -1,0 +1,5 @@
+{
+  "backend_deadline_s": null,
+  "sentinel_db": "/var/lib/nh-nexus/telemetry.db",
+  "advertised_name": "NH-NEXUS"
+}
