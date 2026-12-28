@@ -42,6 +42,27 @@ def collect(link):
 
 
 class ProtocolTests(unittest.TestCase):
+    def test_digit_operation_roundtrip_and_allowlist(self):
+        calls = []
+
+        def handler(op):
+            calls.append(op)
+            return "OK", {"online": True}
+
+        frame = build_request("ABCDEF05", "C5_STATUS")
+        self.assertEqual(parse_request(frame), ("ABCDEF05", "C5_STATUS"))
+        self.assertGreater(len(frame), CHUNK)
+        for allowed, raw, expected in [
+            (True, frame, ("OK", {"online": True})),
+            (False, frame, ("ERR", {"code": "UNAUTHORIZED"})),
+            (True, b"NH1 ABCDEF05 C6_STATUS\n", ("ERR", {"code": "UNSUPPORTED_OP"})),
+        ]:
+            link = Link(handler, allowed)
+            for piece in chunks(raw):
+                link.write(piece)
+            self.assertEqual(collect(link), [("ABCDEF05", *expected)])
+        self.assertEqual(calls, ["C5_STATUS"])
+
     def test_ping_shape_and_fragmentation(self):
         frame = build_request("00000001", "PING")
         self.assertEqual(frame, b"NH1 00000001 PING\n")
