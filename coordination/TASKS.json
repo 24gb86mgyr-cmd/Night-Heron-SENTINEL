@@ -273,7 +273,8 @@
       "Disposition BLOCKED — NETWORK OR AUTHENTICATION LIMITATION",
       "Qualified acks cited by ARGUS: ACK #4 | NEW and ACK #4 | DUPLICATE",
       "tests/test_mercury_bridge.py 9 tests OK on e807911",
-      "Prior handoff comment 8290325201 at 58f991c"
+      "Prior handoff comment 8290325201 at 58f991c",
+      "AWS MCP initialize and list_regions HTTP 200 without credentials; run_script HTTP 401"
     ],
     "next_action": "GH-CP implements the client. JANUS reviews it. Do not poll Mercury from this branch."
   }
