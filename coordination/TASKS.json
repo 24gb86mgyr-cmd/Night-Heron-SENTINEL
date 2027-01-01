@@ -222,5 +222,30 @@
       "test-native.sh exit 0"
     ],
     "next_action": "GH-CP reviews 7c16e0c against the Cardputer SD File::truncate behavior"
+  },
+  {
+    "id": "NH-311",
+    "title": "SQS and localhost MERCURY routing",
+    "owner": "JANUS",
+    "reviewer": "GH-CP",
+    "repository": "Night-Heron-SENTINEL",
+    "status": "REVIEW_REQUIRED",
+    "priority": "HIGH",
+    "dependencies": [],
+    "branch": "janus/mercury-sqs-bridge",
+    "commit": "58f991c18667c642465bffa0b4e59f8a795e8493",
+    "acceptance": [
+      "Duplicate ids are not delivered twice",
+      "SQS delete happens only after ack or a known duplicate",
+      "A lost ack is not retried",
+      "No new AWS queue and no embedded credentials",
+      "TCP stays on loopback until the live frame is confirmed"
+    ],
+    "evidence": [
+      "tests/test_mercury_bridge.py 9 tests OK",
+      "ECONNREFUSED to 10.0.0.67:8765 and 10.0.0.92:8765 from the agent session",
+      "boto3 and AWS keys absent in that session"
+    ],
+    "next_action": "GH-CP reviews the port. ATHENA compares LocalMercury.send with the running daemon before anyone passes --accept-unverified-frame"
   }
 ]

@@ -19,6 +19,10 @@ Read-only. JANUS fetched SENTINEL issue 6, including comment `8284539683` (2027-
 - ADV native suite on `janus/pr100-nav-command-fixes` at `7c16e0c`: `bash test-native.sh` exit 0 (41 programs, including the new torn-append case). Not a PlatformIO build. `pio` is not installed here.
 - No flash, no merge, no credential use.
 
+## MERCURY
+
+Host bridge `58f991c18667c642465bffa0b4e59f8a795e8493` on `janus/mercury-sqs-bridge`. Nine unit tests passed. Live SQS and live TCP were not exercised. No credential was provisioned from this session.
+
 ## Still open
 
 - Physical splash, navigation, SD removal, radio contention, and wKYBD recovery for the NEON candidate.
