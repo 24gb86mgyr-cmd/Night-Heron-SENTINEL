@@ -93,11 +93,9 @@ class BridgeTest(unittest.TestCase):
             LocalMercury(opener=opener).send(message())
         self.assertEqual(seen["address"], ("127.0.0.1", 8765))
 
-    def test_cli_refuses_without_the_unverified_flag(self):
-        self.assertEqual(main(["--once"]), 2)
-        self.assertEqual(main(["--once", "--accept-unverified-frame"]), 3)
-        self.assertEqual(main(["--once", "--queue-url", "https://sqs.us-east-1.amazonaws.com/1/Other",
-                               "--accept-unverified-frame"]), 2)
+    def test_cli_will_not_consume_the_shared_queue(self):
+        self.assertEqual(main([]), 2)
+        self.assertEqual(main(["--once", "--accept-unverified-frame"]), 2)
 
 
 QUEUE_WRONG = "https://sqs.us-east-1.amazonaws.com/1/Other"

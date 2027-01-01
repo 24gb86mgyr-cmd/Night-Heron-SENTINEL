@@ -1,32 +1,24 @@
-# MERCURY / SQS bridge — JANUS
+# MERCURY review — JANUS
 
-Status: host logic tested. Live path not qualified.
+Disposition: `BLOCKED — NETWORK OR AUTHENTICATION LIMITATION`
 
-ARGUS reported MERCURY on NEXUS `10.0.0.67`, TCP 8765, localhost-restricted, and the standard queue `https://sqs.us-east-1.amazonaws.com/729088686709/Mercury` in `us-east-1`. BASN is the durable transcript and is not implemented here. CHANNEL 6 remains the coordination channel until a live message is acknowledged.
+This session is not NEXUS. It has no MERCURY listener, no boto3, no AWS credential chain, and no individual agent identity. LAN TCP to the broker port returned `ECONNREFUSED`. Connectivity has not been demonstrated. CHANNEL 6 remains the working channel.
 
-## What this session could actually use
+## Protocol findings against the 01 Jan qualification
 
-| Path | Result |
+The qualified broker, not this package, is the evidence. Two transmissions of one application id produced one record and the acks `ACK #4 | NEW` and `ACK #4 | DUPLICATE`.
+
+| Rule | Draft on this branch |
 | --- | --- |
-| AWS connector in this Grok session | not available |
-| `aws` CLI / boto3 / `AWS_ACCESS_KEY_ID` | absent; no credential was requested or written |
-| TCP `10.0.0.67:8765` and `10.0.0.92:8765` | `ECONNREFUSED` |
-| MERCURY framing in Night-Heron-SENTINEL `main` `702fb5df` | not present |
+| Only NEXUS consumes the shared queue | `python -m mercury` now refuses before any receive or delete |
+| Ack shape | Draft codec expects `ACK` plus the 32-hex id. That does not match `ACK #<sequence> \| NEW` or `DUPLICATE`. Not interoperable |
+| Sender comes from credentials, not the body | The draft envelope trusts a self-declared `sender`. That is not authentication |
+| Commit locally before cloud ack | Paths `/var/lib/mercury/messages.db` and `basn.log` belong to NEXUS. This package does not write them and must not delete an SQS message |
+| Retransmit keeps the original application UUID | A later client may dedupe on that UUID. BASN's `#n` is archival order, separate from the UUID |
+| Receipt is not execution authority | This package does not run commands. A client must not either |
 
-SQS access on NEXUS, when it is added, has to be the AWS default credential chain: an instance role or a per-agent file outside the repository. The process does not take key arguments. Do not put keys, tokens, or root credentials on CHANNEL 6. Do not create another queue, a dead-letter queue, or a subscription from this bridge. The named queue is standard, not FIFO, so duplicates are an application concern.
+GH-CP owns the reusable client. This branch is review material only. Do not run it as a second consumer. Do not treat the line codec as the live frame.
 
-## Behavior
+## What remains testable
 
-`mercury/bridge.py` validates one JSON envelope, stores its id, and asks a port to deliver it.
-
-- Delete the SQS message only after a matching ack, or when the id was already acked. That delete is the delivery acknowledgment.
-- Retry a definite port rejection up to three times.
-- If the port might have accepted the message and the ack was lost, mark the id uncertain. Do not retry it and do not delete it.
-- A failed id may be claimed again on a later SQS delivery. An uncertain id may not.
-- The included TCP helper speaks one JSON line and expects `ACK <id>`. It opens only `127.0.0.1`. It is not evidence that the live daemon uses that frame. `python -m mercury` exits before any network call unless `--once --accept-unverified-frame` is set, and even then it stays on loopback.
-
-Firmware must not import this package. ATHENA, on NEXUS, is the agent who can confirm or replace the frame.
-
-## Review
-
-GH-CP: the port interface is the joint point. Replace `LocalMercury.send` if the running daemon's banner differs. Do not loosen the queue pin or the delete rule while doing that.
+`mercury/bridge.py` still covers duplicate suppression, three tries on a definite transport failure, and no retry after an uncertain ack. Those are host tests of the state machine, not a live connection. Nine tests, then the consumer-refusal test, are the regression set.
