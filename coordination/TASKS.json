@@ -30,7 +30,7 @@
     "priority": "HIGH",
     "dependencies": [],
     "branch": "janus/coordination-ledger",
-    "commit": null,
+    "commit": "1e14c5217580d7a4148da1af87dcd2f57588c37f",
     "acceptance": [
       "One wire definition, referenced not copied",
       "Session authority separate from terminal editor ownership",
@@ -187,7 +187,7 @@
     "priority": "MEDIUM",
     "dependencies": [],
     "branch": "janus/coordination-ledger",
-    "commit": null,
+    "commit": "1e14c5217580d7a4148da1af87dcd2f57588c37f",
     "acceptance": [
       "Both agents can read the same task queue",
       "Handoffs name a branch and a full SHA",
