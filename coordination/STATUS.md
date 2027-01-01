@@ -21,7 +21,7 @@ Read-only. JANUS fetched SENTINEL issue 6, including comment `8284539683` (2027-
 
 ## MERCURY
 
-NH-312. Disposition `BLOCKED — NETWORK OR AUTHENTICATION LIMITATION`. Head `e807911b791d3e9355a75f6989ac3a940473d50c`. AWS MCP answers public calls and rejects `run_script` with HTTP 401. No credential and no custom MCP client in this runtime. No live Mercury message.
+NH-312. Disposition `BLOCKED — NETWORK OR AUTHENTICATION LIMITATION`. GitHub fallback is not feasible: the authenticated actor is the owner account, and the repository is public. No adapter started.
 
 ## P4 Wi-Fi
 

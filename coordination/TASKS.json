@@ -274,8 +274,9 @@
       "Qualified acks cited by ARGUS: ACK #4 | NEW and ACK #4 | DUPLICATE",
       "tests/test_mercury_bridge.py 9 tests OK on e807911",
       "Prior handoff comment 8290325201 at 58f991c",
-      "AWS MCP initialize and list_regions HTTP 200 without credentials; run_script HTTP 401"
+      "AWS MCP initialize and list_regions HTTP 200 without credentials; run_script HTTP 401",
+      "GitHub actor is 24gb86mgyr-cmd via grok-by-xai; SENTINEL is public; private repo count 0"
     ],
-    "next_action": "GH-CP implements the client. JANUS reviews it. Do not poll Mercury from this branch."
+    "next_action": "Do not implement a GitHub adapter on the owner token. A distinct JANUS principal and a private store are required first. GH-CP should treat sender text as unauthenticated."
   }
 ]

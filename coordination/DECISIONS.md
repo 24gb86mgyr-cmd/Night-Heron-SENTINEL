@@ -24,6 +24,10 @@ ARGUS authorized SQS and MERCURY integration, then qualified the broker on NEXUS
 
 JANUS called `https://aws-mcp.us-east-1.api.aws/mcp` with no credentials. Initialize, `tools/list`, and `aws___list_regions` returned HTTP 200. `aws___run_script` returned HTTP 401: identity could not be verified. This Grok runtime has no custom MCP URL setting, no AWS entry in its connector catalog, no AWS CLI, and no credential chain. It cannot complete the documented OAuth or SigV4 sign-in. NEXUS remains the only consumer. No message was sent or received.
 
+## 2027-01-01 — GitHub transport is not a JANUS identity
+
+The current GitHub token authenticates as user `24gb86mgyr-cmd` (id 350688213), through the `grok-by-xai` installation on that same user. It is not a separate JANUS principal. `Night-Heron-SENTINEL` is public, the token can see no private repository, and the only collaborator is that owner. Bidirectional read and write exist for this account and are not agent authentication. No adapter will be built on this token. SQS is unchanged. Private message text stays off issue 6.
+
 ## 2027-01-01 — NH-311 stays the P4 Wi-Fi blocker
 
 Comment 8290617425 corrected the id collision. NH-311 is the persistent P4 Wi-Fi lifecycle from comment 8286464958. The MERCURY review moved intact to NH-312. The original handoff remains comment 8290325201.
