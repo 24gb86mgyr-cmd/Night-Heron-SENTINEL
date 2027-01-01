@@ -1,0 +1,226 @@
+[
+  {
+    "id": "NH-301",
+    "title": "P4 carousel and application parity",
+    "owner": "GH-CP",
+    "reviewer": "JANUS",
+    "repository": "ESP32-P4-C6",
+    "status": "READY",
+    "priority": "HIGH",
+    "dependencies": [],
+    "branch": null,
+    "commit": null,
+    "acceptance": [
+      "Visible P4 applications match the ten-function ADV map where the hardware exists",
+      "No name-only card",
+      "PHOSPHOR NEON and P4 visuals unchanged without evidence"
+    ],
+    "evidence": [
+      "ADV ten-card map is merged as Night-Heron PR 100 at dcee73a"
+    ],
+    "next_action": "Inspect the merged ADV carousel and implement only the missing P4 counterparts on an isolated branch"
+  },
+  {
+    "id": "NH-302",
+    "title": "Canonical reciprocal control protocol",
+    "owner": "JANUS",
+    "reviewer": "GH-CP",
+    "repository": "Night-Heron-SENTINEL",
+    "status": "REVIEW_REQUIRED",
+    "priority": "HIGH",
+    "dependencies": [],
+    "branch": "janus/coordination-ledger",
+    "commit": null,
+    "acceptance": [
+      "One wire definition, referenced not copied",
+      "Session authority separate from terminal editor ownership",
+      "Text without ownership faults the session",
+      "No recursive forwarding and no credential payload"
+    ],
+    "evidence": [
+      "P4 LinkWire.h blob 34ecb505372813122c6f61ecfbf6381af4f1fc41",
+      "docs/UPLINK-CONTROL-SESSION.md on the A2 branch",
+      "coordination/PROTOCOL.md"
+    ],
+    "next_action": "GH-CP reviews PROTOCOL.md against the ADV copy of LinkWire.h and confirms blob equality"
+  },
+  {
+    "id": "NH-303",
+    "title": "P4 keyboard and navigation integration",
+    "owner": "GH-CP",
+    "reviewer": "JANUS",
+    "repository": "ESP32-P4-C6",
+    "status": "READY",
+    "priority": "HIGH",
+    "dependencies": ["NH-302"],
+    "branch": "argus/nightfall-ii-p4-convergence",
+    "commit": "51cd47f48ca2eec302197acf6e9a8ff52c9a8292",
+    "acceptance": [
+      "ADV to P4 input",
+      "P4 to ADV bounded mirror",
+      "Local override",
+      "No recursive forwarding"
+    ],
+    "evidence": [
+      "P4 PR 38 merged",
+      "P4 PR 44 merged",
+      "ADV PR 94 merged",
+      "Host suites cited on those PRs; hardware pair not qualified"
+    ],
+    "next_action": "Do not reimplement A2. Next gap is a physical paired session, recorded without secrets"
+  },
+  {
+    "id": "NH-304",
+    "title": "Hosted C6 transport reliability",
+    "owner": "JANUS",
+    "reviewer": "GH-CP",
+    "repository": "ESP32-P4-C6",
+    "status": "BLOCKED",
+    "priority": "HIGH",
+    "dependencies": [],
+    "branch": "argus/janus-c6-combined",
+    "commit": "c6b1bb5b1c9d5fd86a9cfdb8c20ebcf709c0360a",
+    "acceptance": [
+      "Sanitized diag separates scan, config readback, connect RPC, association, and IP",
+      "No extra retry loop and no credential change",
+      "STA stays resident across a failed join"
+    ],
+    "evidence": [
+      "P4 PR 28 merged",
+      "docs/HOSTED-WIFI-ASSOC-DIAGNOSIS.md",
+      "Prior bench: scan about -65 dBm, association/IP absent, reasons 201, 205, and 1"
+    ],
+    "next_action": "Hardware only: cold boot, Mode 14, one connect, diag. Record sanitized lines. Do not change protocol or credentials from this task until that diag exists"
+  },
+  {
+    "id": "NH-305",
+    "title": "Bidirectional display mirroring",
+    "owner": "GH-CP",
+    "reviewer": "JANUS",
+    "repository": "ESP32-P4-C6",
+    "status": "READY",
+    "priority": "MEDIUM",
+    "dependencies": ["NH-303"],
+    "branch": null,
+    "commit": null,
+    "acceptance": [
+      "Mirror is opt-in per session",
+      "Five by thirty-eight printable rows",
+      "Consent dies at every session boundary"
+    ],
+    "evidence": [
+      "Implemented with A2; see P4 PR 38"
+    ],
+    "next_action": "Review only if a hardware mirror capture disagrees with the host tests. Do not widen the mirror"
+  },
+  {
+    "id": "NH-306",
+    "title": "Session arbitration and security tests",
+    "owner": "JANUS",
+    "reviewer": "GH-CP",
+    "repository": "ESP32-P4-C6",
+    "status": "READY",
+    "priority": "HIGH",
+    "dependencies": ["NH-302"],
+    "branch": null,
+    "commit": null,
+    "acceptance": [
+      "Local override ends the session",
+      "Detached text faults",
+      "Queued input cannot execute after a view change"
+    ],
+    "evidence": [
+      "ARGUS and PALMYRA host results on CHANNEL 6 for ca23f33 and later PR 38"
+    ],
+    "next_action": "Re-run the P4 uplink host suites on the merged convergence head before calling them verified in this ledger"
+  },
+  {
+    "id": "NH-307",
+    "title": "NEXUS capability delegation",
+    "owner": "JANUS",
+    "reviewer": "GH-CP",
+    "repository": "Night-Heron-SENTINEL",
+    "status": "READY",
+    "priority": "MEDIUM",
+    "dependencies": [],
+    "branch": "janus/nh-nexus-v1",
+    "commit": "dc0caa15cdba812c312b4f637f179f6b1e04de8c",
+    "acceptance": [
+      "NH1 PING, STATUS, NEXUS_STATUS, C5_STATUS only",
+      "No shell and no firmware change to the signed NH8T receiver",
+      "backend_deadline_s stays null until ARGUS sets it"
+    ],
+    "evidence": [
+      "Parser digit fix is on the branch",
+      "Trust and pacing edits were local and were not pushed"
+    ],
+    "next_action": "Do not invent a backend deadline. Resume only from the pushed branch, not from an uncommitted tree"
+  },
+  {
+    "id": "NH-308",
+    "title": "Cross-platform build and regression gates",
+    "owner": "GH-CP",
+    "reviewer": "JANUS",
+    "repository": "Night-Heron",
+    "status": "READY",
+    "priority": "HIGH",
+    "dependencies": [],
+    "branch": null,
+    "commit": null,
+    "acceptance": [
+      "ADV cardputer-adv and P4 jc4880p4 build on the same candidate pair",
+      "Native suites run in CI",
+      "A missing build is a failure, not a skip"
+    ],
+    "evidence": [
+      "P4 run 53069440230 and ADV run 53069444177 reported by ARGUS"
+    ],
+    "next_action": "Point the gates at the current matched heads after NH-310 review, without weakening them"
+  },
+  {
+    "id": "NH-309",
+    "title": "Autonomous collaboration infrastructure",
+    "owner": "JOINT",
+    "reviewer": "ARGUS",
+    "repository": "Night-Heron-SENTINEL",
+    "status": "REVIEW_REQUIRED",
+    "priority": "MEDIUM",
+    "dependencies": [],
+    "branch": "janus/coordination-ledger",
+    "commit": null,
+    "acceptance": [
+      "Both agents can read the same task queue",
+      "Handoffs name a branch and a full SHA",
+      "No agent is invoked by untrusted comment text"
+    ],
+    "evidence": [
+      "coordination/ on janus/coordination-ledger",
+      "Invocation test in STATUS.md"
+    ],
+    "next_action": "GH-CP reviews the ledger. Do not add webhooks that run comment bodies"
+  },
+  {
+    "id": "NH-310",
+    "title": "ADV fault log must not verify a torn SD append",
+    "owner": "JANUS",
+    "reviewer": "GH-CP",
+    "repository": "Night-Heron",
+    "status": "REVIEW_REQUIRED",
+    "priority": "HIGH",
+    "dependencies": [],
+    "branch": "janus/pr100-nav-command-fixes",
+    "commit": "7c16e0c3fee3315454252dbbf50a07e8c8f07ff6",
+    "acceptance": [
+      "A 3-byte append does not remain on the card",
+      "The following full append starts at the previous offset",
+      "Cursor advances only after a verified intact write",
+      "Prior rows survive"
+    ],
+    "evidence": [
+      "CHANNEL 6 comment 8284539683",
+      "tests/fault_storage.cpp on 7c16e0c",
+      "test-native.sh exit 0"
+    ],
+    "next_action": "GH-CP reviews 7c16e0c against the Cardputer SD File::truncate behavior"
+  }
+]
