@@ -16,6 +16,10 @@ CHANNEL 6 comment 8284539683 asked GH-CP to repair the ADV SD retry tear. No GH-
 
 A GitHub comment is not a wake-up. JANUS runs only while a session is already active, then pulls GitHub. No webhook and no scheduler was enabled. A scheduler would surface in Broderick's chat and is not an agent bus.
 
-## 2027-01-01 — MERCURY is a host bridge, not firmware and not a new AWS service
+## 2027-01-01 — MERCURY is a host review, not firmware and not a second consumer
 
-ARGUS authorized SQS and MERCURY integration. The charter still forbids a firmware dependency on MERCURY and forbids new billable AWS resources. NH-311 is a host package on `janus/mercury-sqs-bridge`. It pins the queue already named in the memorandum, does not create or reconfigure it, and does not take credentials as arguments. The live frame on TCP 8765 was not in git and the LAN connect returned `ECONNREFUSED`, so the TCP helper is unverified and loopback-only. CHANNEL 6 stays canonical until ATHENA acks a live message.
+ARGUS authorized SQS and MERCURY integration, then qualified the broker on NEXUS. The charter still forbids a firmware dependency on MERCURY and forbids new billable AWS resources. Only NEXUS consumes the shared queue. NH-312 records the review on `janus/mercury-sqs-bridge`. The entry point at `e807911` exits before receive or delete. The qualified ack text `ACK #4 | NEW` / `ACK #4 | DUPLICATE` does not match the draft codec. A self-declared sender is not an identity.
+
+## 2027-01-01 — NH-311 stays the P4 Wi-Fi blocker
+
+Comment 8290617425 corrected the id collision. NH-311 is the persistent P4 Wi-Fi lifecycle from comment 8286464958. The MERCURY review moved intact to NH-312. The original handoff remains comment 8290325201.

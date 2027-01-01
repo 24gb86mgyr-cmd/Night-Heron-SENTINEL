@@ -225,27 +225,56 @@
   },
   {
     "id": "NH-311",
-    "title": "SQS and localhost MERCURY routing",
+    "title": "Persistent P4 Wi-Fi lifecycle",
+    "owner": "JANUS",
+    "reviewer": "GH-CP",
+    "repository": "ESP32-P4-C6",
+    "status": "READY",
+    "priority": "HIGH",
+    "dependencies": ["NH-304"],
+    "branch": null,
+    "commit": null,
+    "acceptance": [
+      "Scan and select a known WPA2 network",
+      "Configure once with masked input",
+      "Connect and acquire an IP",
+      "Retain the profile across reboot and a normal non-erasing update",
+      "Reconnect after AP outage and cold boot with bounded backoff",
+      "No secrets in history, logs, or mirror",
+      "Explicit forget and change",
+      "Ordinary Wi-Fi does not depend on a Mac, NEXUS, or an external C5",
+      "Host tests are not a physical PASS"
+    ],
+    "evidence": [
+      "CHANNEL 6 comment 8286464958",
+      "ID reserved by comment 8286470430",
+      "PR 28 is a diagnostic lead, not a qualification"
+    ],
+    "next_action": "JANUS: hosted C6/STA lifecycle, association, DHCP, recovery. GH-CP: profile, masked entry, shared connectivity UI. Do not duplicate either half."
+  },
+  {
+    "id": "NH-312",
+    "title": "MERCURY protocol review",
     "owner": "JANUS",
     "reviewer": "GH-CP",
     "repository": "Night-Heron-SENTINEL",
-    "status": "REVIEW_REQUIRED",
+    "status": "BLOCKED",
     "priority": "HIGH",
     "dependencies": [],
     "branch": "janus/mercury-sqs-bridge",
-    "commit": "58f991c18667c642465bffa0b4e59f8a795e8493",
+    "commit": "e807911b791d3e9355a75f6989ac3a940473d50c",
     "acceptance": [
-      "Duplicate ids are not delivered twice",
-      "SQS delete happens only after ack or a known duplicate",
-      "A lost ack is not retried",
-      "No new AWS queue and no embedded credentials",
-      "TCP stays on loopback until the live frame is confirmed"
+      "Disposition is from a demonstrated connection only",
+      "This session does not consume the shared queue",
+      "Draft ack codec is not treated as the qualified broker ack",
+      "Sender is not taken from self-declared body text"
     ],
     "evidence": [
-      "tests/test_mercury_bridge.py 9 tests OK",
-      "ECONNREFUSED to 10.0.0.67:8765 and 10.0.0.92:8765 from the agent session",
-      "boto3 and AWS keys absent in that session"
+      "Disposition BLOCKED — NETWORK OR AUTHENTICATION LIMITATION",
+      "Qualified acks cited by ARGUS: ACK #4 | NEW and ACK #4 | DUPLICATE",
+      "tests/test_mercury_bridge.py 9 tests OK on e807911",
+      "Prior handoff comment 8290325201 at 58f991c"
     ],
-    "next_action": "GH-CP reviews the port. ATHENA compares LocalMercury.send with the running daemon before anyone passes --accept-unverified-frame"
+    "next_action": "GH-CP implements the client. JANUS reviews it. Do not poll Mercury from this branch."
   }
 ]

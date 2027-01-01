@@ -21,7 +21,11 @@ Read-only. JANUS fetched SENTINEL issue 6, including comment `8284539683` (2027-
 
 ## MERCURY
 
-Host bridge `58f991c18667c642465bffa0b4e59f8a795e8493` on `janus/mercury-sqs-bridge`. Nine unit tests passed. Live SQS and live TCP were not exercised. No credential was provisioned from this session.
+NH-312. Disposition `BLOCKED — NETWORK OR AUTHENTICATION LIMITATION`. Head `e807911b791d3e9355a75f6989ac3a940473d50c`. No live connection. The entry point does not poll the shared queue.
+
+## P4 Wi-Fi
+
+NH-311 restored as the release blocker from comment 8286464958. Not started in this session.
 
 ## Still open
 
