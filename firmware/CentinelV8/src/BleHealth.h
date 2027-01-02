@@ -1,6 +1,7 @@
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
+#include "BleRecovery.h"
 // SENTINEL BLE health beacon for CENTINEL v8.
 //
 // Non-connectable legacy service-data advertisement carrying an 8-byte,
@@ -52,9 +53,19 @@ namespace nh {
 // against the 4.0.0 library source (libraries/BLE/src). Coexistence with
 // Wi-Fi/TCP and PSRAM enumeration remain to be confirmed on hardware.
 class BleHealth {
- bool started_=false, radio_=false, lastRefreshOk_=false;
+ // Adapter exposing the raw BLE driver to the host-testable BleRecovery policy.
+ struct BleDriver {
+  BleHealth* h;
+  void begin(bool wifi, uint32_t now){ h->rawBegin(wifi, now); }
+  void tick(bool wifi, uint32_t now){ h->rawTick(wifi, now); }
+  bool up() const { return h->started_&&h->radio_; }
+  bool running() const { return h->started_&&h->radio_&&h->lastRefreshOk_; }
+ };
+ bool started_=false, radio_=false, lastRefreshOk_=false, stackReady_=false;
  uint16_t seq_=0, refreshFails_=0;
  uint32_t lastRefresh_=0; uint8_t flags_=0; uint8_t payload_[8]{};
+ BleDriver driver_{this};
+ BleRecovery<BleDriver> recovery_{driver_};
  void build(bool wifi, uint32_t now){
   flags_=healthFlags(wifi, ESP.getPsramSize()>0, ESP.getFreeHeap());
   packHealth(BLE_HEALTH_SCHEMA, flags_, seq_, now/1000, payload_);
@@ -68,7 +79,8 @@ class BleHealth {
   return d;
  }
  bool advStart(const uint8_t* payload, size_t n){
-  if(BLE.begin("centinel")!=BTStatus::OK) return false;
+  // Never re-initialize a BLE stack that is already active (R09.3 01.18).
+  if(!stackReady_){ if(BLE.begin("centinel")!=BTStatus::OK) return false; stackReady_=true; }
   BLEAdvertising adv=BLE.getAdvertising();
   adv.setType(BLEAdvType::NonConnectable);
   adv.setScanResponse(false);
@@ -84,18 +96,24 @@ class BleHealth {
   return adv.start()==BTStatus::OK;
  }
  public:
- void begin(bool wifi, uint32_t now){ build(wifi, now); radio_=advStart(payload_, sizeof payload_); lastRefreshOk_=radio_; started_=true; lastRefresh_=now; }
- // Refresh on a fixed cadence, independent of TCP session state. A failed refresh
- // does not tear the controller down: the next attempt comes one interval later
- // (bounded-rate recovery, non-blocking), and the failure count stays visible.
- void tick(bool wifi, uint32_t now){
+ // Raw driver entry points used by BleRecovery (R09.2). begin() itself only
+ // starts the bounded recovery supervisor; the supervisor calls rawBegin().
+ void rawBegin(bool wifi, uint32_t now){ build(wifi, now); radio_=advStart(payload_, sizeof payload_); lastRefreshOk_=radio_; started_=true; lastRefresh_=now; }
+ void rawTick(bool wifi, uint32_t now){
   if(!started_||!radio_||!elapsed(now,lastRefresh_,BLE_REFRESH_MS)) return;
   lastRefresh_=now; ++seq_; build(wifi, now);
   lastRefreshOk_=advRefresh(payload_, sizeof payload_);
   if(lastRefreshOk_) refreshFails_=0; else ++refreshFails_;
  }
- bool up() const { return started_&&radio_; }           // controller initialized + advertising armed
- bool running() const { return started_&&radio_&&lastRefreshOk_; }
+ void begin(bool wifi, uint32_t now){ recovery_.start(wifi, now); }
+ void tick(bool wifi, uint32_t now){ recovery_.tick(wifi, now); }
+ // Refresh on a fixed cadence, independent of TCP session state. A failed refresh
+ // does not tear the controller down: the next attempt comes one interval later
+ // (bounded-rate recovery, non-blocking), and the failure count stays visible.
+ bool up() const { return recovery_.up(); }              // recovery reports UP and driver armed           // controller initialized + advertising armed
+ bool running() const { return recovery_.up()&&lastRefreshOk_; }
+ BleRecState recoveryState() const { return recovery_.state(); }
+ const char* recoveryName() const { return bleRecStateName(recovery_.state()); }
  void status(Print& out) const {
   char hex[17]; hexlify(payload_, 8, hex);
   const char* st = !started_?"STOPPED":!radio_?"INIT FAILED":lastRefreshOk_?"ADVERTISING":"REFRESH FAILING";
