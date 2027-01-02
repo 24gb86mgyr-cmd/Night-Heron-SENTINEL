@@ -46,7 +46,6 @@ static bool peerAuthed = false;
 static nh::ClientRole peerRole = nh::ClientRole::None;
 static uint8_t authAttempts = 0;
 
-// One deferred (async) response at a time, matching the single radio job.
 struct Pending {
   bool active = false;
   nh::Origin origin = nh::Origin::Usb;
@@ -55,9 +54,7 @@ struct Pending {
   uint32_t started = 0;
 };
 static Pending pending;
-static char replyBuf[8193];
 
-// Reply sink that writes to a Print (USB Serial or TxGuard-protected TCP).
 class PrintReply : public nh::Reply {
  public:
   explicit PrintReply(Print& p) : p_(p) {}
@@ -84,7 +81,6 @@ static void emitReply(nh::Origin origin, bool framed, const char* id, const char
 
 static void closePeer() { peer.stop(); tcpLine.reset(); peerAuthed = false; authAttempts = 0; if (pending.active && pending.origin == nh::Origin::Tcp) { pending.active = false; wifiSvc.release(); radio.release(radio.owner()); } }
 
-// Returns false when the session should close.
 static bool execute(nh::Line& line, nh::Origin origin, bool authed) {
   nh::Request r;
   if (!nh::parse(line.buf, r)) {
