@@ -17,8 +17,8 @@ Branch `r09/wp08-mercury`, rebased onto `origin/r09/wp01-gh-cp`. Draft only: mer
 | `firmware/CentinelV8/src/MercuryConfig.h` | MERCURY gateway config section (defaults disabled, no credentials) |
 | `firmware/CentinelV8/src/MercuryModule.cpp` | Strong `registerExternalCommands()` hook (WP-01) |
 | `firmware/CentinelV8/src/MeshDiagnostics.h` | MESH RNS CAPS/STATUS/ANNOUNCES/PATHS/INTERFACES, read-only |
-| `firmware/CentinelV8/src/BleRecovery.h` | BLE init recovery policy |
-| `firmware/CentinelV8/src/BleHealth.h` | BleHealth driven by BleRecovery; stack not re-initialized once active |
+| `firmware/CentinelV8/src/BleRecovery.h` | BLE init recovery policy, self-contained; BleHealth.h is not modified on this branch |
+| `tests/ble_recovery.cpp` | Self-contained BLE recovery host tests |
 | `firmware/CentinelV8/src/ServiceCaps.h` | CAPS providers MERCURY, NH_MESH, BLE_RECOVERY |
 | `tests/mercury.cpp`, `tests/r09_services.cpp` | Host tests with synthetic gateway / mesh / BLE fixtures |
 | `tools/mercury/r091_mercury_ledger.py`, `tools/mercury/test_r091_mercury_ledger.py` | Python reference validation contract and tests |
@@ -88,3 +88,7 @@ Mutating: `MSG SEND <to>`, `MSG ACK <nonce>`. Registered with `CMD_MUTATING`, so
 
 - The structured-path byte reader is not yet wired into the USB/TCP input loops in `CentinelV8.ino` (WP-01 owns that file). `MercuryService::structured()` is implemented and host-tested; wiring needs a small hook in the line reader.
 - Async results are printed by `MercuryService::poll()`, which the loop must call; that call is not yet added to the sketch.
+
+## R09.4 note
+
+BleHealth.h and the CI workflow are unchanged from WP-01. BLE recovery is delivered as `BleRecovery.h` plus `tests/ble_recovery.cpp` for RC-CORE to integrate. The driver must not call `BLE.begin()` again once the stack is active.

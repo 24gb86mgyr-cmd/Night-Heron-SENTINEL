@@ -51,6 +51,9 @@ class BleRecovery {
   // Called once Wi-Fi is up (same trigger as the original ble.begin()).
   void start(bool wifi, uint32_t now) {
     if (!enabled_) { state_ = BleRecState::Disabled; return; }
+    // Idempotent: never re-initialize a beacon that is already up or a
+    // recovery sequence that is already running.
+    if (state_ != BleRecState::IDLE) return;
     attempt(wifi, now);
   }
 

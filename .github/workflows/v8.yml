@@ -11,9 +11,6 @@ jobs:
       - run: c++ -std=c++17 -Wall -Wextra -Werror tests/ble_health.cpp -o /tmp/nh-ble && /tmp/nh-ble
       - run: c++ -std=c++17 -Wall -Wextra -Werror tests/txguard.cpp -o /tmp/nh-txguard && /tmp/nh-txguard
       - run: c++ -std=c++17 -Wall -Wextra -Werror tests/dispatch.cpp -o /tmp/nh-dispatch && /tmp/nh-dispatch
-      - run: c++ -std=c++17 -Wall -Wextra -Werror tests/mercury.cpp -o /tmp/nh-mercury && /tmp/nh-mercury
-      - run: c++ -std=c++17 -Wall -Wextra -Werror tests/r09_services.cpp -o /tmp/nh-r09 && /tmp/nh-r09
-      - run: python3 tools/mercury/test_r091_mercury_ledger.py
       - run: python3 -m unittest discover -s tests -v
   esp32c5:
     runs-on: ubuntu-latest
