@@ -13,7 +13,7 @@
 // Observed v7.1.1 record "010505007d000000" = schema 1, flags 0x05, seq 5, 125 s.
 //
 // Unlike v7.1.1 the beacon is NOT interlocked with the TCP session: it is
-// started once Wi-Fi is up and refreshed on a fixed timer in loop(), so a
+// started independently of Wi-Fi and refreshed on a fixed timer in loop(), so a
 // sustained TCP session can no longer defer fresh payloads.
 namespace nh {
 
@@ -90,12 +90,12 @@ class BleHealth {
  // (bounded-rate recovery, non-blocking), and the failure count stays visible.
  void tick(bool wifi, uint32_t now){
   if(!started_||!elapsed(now,lastRefresh_,BLE_REFRESH_MS)) return;
-  if(!radio_){lastRefresh_=now;build(wifi,now);radio_=advStart(payload_,sizeof payload_);lastRefreshOk_=radio_;return;}
+  if(!radio_){lastRefresh_=now;build(wifi,now);radio_=advStart(payload_,sizeof payload_);lastRefreshOk_=radio_;if(radio_)refreshFails_=0;else if(refreshFails_!=UINT16_MAX)++refreshFails_;return;}
   lastRefresh_=now; ++seq_; build(wifi, now);
   lastRefreshOk_=advRefresh(payload_, sizeof payload_);
-  if(lastRefreshOk_) refreshFails_=0; else ++refreshFails_;
+  if(lastRefreshOk_) refreshFails_=0; else if(refreshFails_!=UINT16_MAX) ++refreshFails_;
  }
- bool up() const { return started_&&radio_; }           // controller initialized + advertising armed
+ bool up() const { return started_&&radio_; }
  bool running() const { return started_&&radio_&&lastRefreshOk_; }
  void status(Print& out) const {
   char hex[17]; hexlify(payload_, 8, hex);

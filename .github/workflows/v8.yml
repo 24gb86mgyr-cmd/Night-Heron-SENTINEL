@@ -10,6 +10,7 @@ jobs:
       - run: c++ -std=c++17 -Wall -Wextra -Werror tests/protocol.cpp -o /tmp/nh-protocol && /tmp/nh-protocol
       - run: c++ -std=c++17 -Wall -Wextra -Werror tests/ble_health.cpp -o /tmp/nh-ble && /tmp/nh-ble
       - run: c++ -std=c++17 -Wall -Wextra -Werror tests/txguard.cpp -o /tmp/nh-txguard && /tmp/nh-txguard
+      - run: c++ -std=c++17 -Wall -Wextra -Werror tests/dispatch.cpp -o /tmp/nh-dispatch && /tmp/nh-dispatch
       - run: python3 -m unittest discover -s tests -v
   esp32c5:
     runs-on: ubuntu-latest
@@ -23,7 +24,7 @@ jobs:
         working-directory: build
         run: |
           find . -maxdepth 1 -type f ! -name SHA256SUMS -exec sha256sum {} + > SHA256SUMS
-          printf '{\n  "firmware": "v8.0.1-nexus-ble-candidate",\n  "checksums": "SHA256SUMS"\n}\n' > manifest.json
+          printf '{\n  "firmware": "v8.1.0-r09-wp01-candidate",\n  "checksums": "SHA256SUMS"\n}\n' > manifest.json
           cat SHA256SUMS manifest.json
       - uses: actions/upload-artifact@v4
         with:

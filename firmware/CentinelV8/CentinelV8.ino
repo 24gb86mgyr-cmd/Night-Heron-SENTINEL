@@ -18,74 +18,246 @@
 #include "src/NexusLink.h"
 #include "src/BleHealth.h"
 #include "src/TxGuard.h"
-static constexpr char VERSION[]="v8.0.2-r093-core-candidate";
+#include "src/ConfigManager.h"
+#include "src/CommandRegistry.h"
+#include "src/RadioManager.h"
+#include "src/WifiService.h"
+#include "src/Commands.h"
+
+// R09 WP-01 / R09.4 RC-CORE: transport glue only. All command parsing and
+// dispatch lives in CommandRegistry/Dispatcher (src/CommandRegistry.h);
+// commands are registered by module in src/Commands.h.
+
+static constexpr char VERSION[] = "v8.1.0-r094-rc-core";
+static nh::Config cfg;
 static nh::NexusLink nexus;
 static nh::BleHealth ble;
-static WiFiServer server(2323,1);
+static nh::WifiService wifiSvc;
+static nh::RadioManager radio;
+static nh::CommandRegistry registry;
+static nh::Dispatcher dispatcher(registry);
+static WiFiServer* server = nullptr;
 static WiFiClient peer;
-static nh::Line tcpLine,usbLine;
-static IPAddress nexusIP,phosphorIP,wexpIP;
-static bool listening=false,configured=false,phosphorAllowed=false,wexpAllowed=false,nexusAllowed=false,nexusConfigured=false,bleStarted=false;
-static uint32_t lastPeer=0,acceptedAt=0,lastReconnect=0,served=0;
-static const char* nexusState(){return nexusConfigured?nexus.state(millis()):NH_NEXUS_ENABLED?"UNCONFIGURED":"DISABLED";}
-static const char* band(){int c=WiFi.channel();return c>=1&&c<=14?"2.4 GHz":c>14?"5 GHz":"UNKNOWN";}
-static void info(Print& out){out.printf("Chip: ESP32-C5\nFirmware: %s\nIP: %s\nRSSI: %d\nFree heap: %lu\n",VERSION,WiFi.localIP().toString().c_str(),int(WiFi.RSSI()),(unsigned long)ESP.getFreeHeap());}
-static void status(Print& out){bool up=WiFi.status()==WL_CONNECTED;out.printf("Wi-Fi: %s\n",up?"CONNECTED":"DISCONNECTED");if(up)out.printf("SSID: %s\nRSSI: %d\nChannel: %d\nBand: %s\n",WiFi.SSID().c_str(),int(WiFi.RSSI()),int(WiFi.channel()),band());out.printf("TCP: 2323\nNEXUS: %s\n",nexusState());}
-static const char HELP[]="PING INFO STATUS SYSTEM VERSION CAPS UPTIME MEMORY TIME NETINFO CHANNEL MYAP NEXUS STATUS BLE STATUS BRIDGE STATUS BASELINE STATUS ENOW STATUS TARGET SHOW HELP ALL MENU README ABOUT ETHICS ALIASES DICT";
-static bool dispatch(const char* cmd,Print& out){
- if(!strcmp(cmd,"PING"))out.println("PONG FROM ESP32-C5");
- else if(!strcmp(cmd,"VERSION"))out.printf("ESP32-C5 BRIDGE VERSION: %s\nTCP: 2323\n",VERSION);
- else if(!strcmp(cmd,"INFO"))info(out);
- else if(!strcmp(cmd,"SYSTEM")){info(out);status(out);out.printf("Reset reason: %d\n",int(esp_reset_reason()));}
- else if(!strcmp(cmd,"STATUS"))status(out);
- else if(!strcmp(cmd,"NEXUS STATUS"))out.printf("NEXUS: %s\nHost: %s\nTelemetry: HMAC-SHA256 UDP/5515\n",nexusState(),nexusIP.toString().c_str());
- else if(!strcmp(cmd,"UPTIME"))out.printf("Uptime (s): %lu\n",(unsigned long)(millis()/1000));
- else if(!strcmp(cmd,"MEMORY"))out.printf("Free heap: %lu\nMin free: %lu\nMax alloc: %lu\nPSRAM: %lu\n",(unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getMinFreeHeap(),(unsigned long)ESP.getMaxAllocHeap(),(unsigned long)ESP.getPsramSize());
- else if(!strcmp(cmd,"CHANNEL"))out.printf("Channel: %d\nBand: %s\n",int(WiFi.channel()),band());
- else if(!strcmp(cmd,"NETINFO"))out.printf("IP: %s\nGateway: %s\nSubnet: %s\nRSSI: %d\n",WiFi.localIP().toString().c_str(),WiFi.gatewayIP().toString().c_str(),WiFi.subnetMask().toString().c_str(),int(WiFi.RSSI()));
- else if(!strcmp(cmd,"MYAP")){out.printf("Associated AP only (no scan)\nSSID: %s\nChannel: %d\nRSSI: %d\n",WiFi.SSID().c_str(),int(WiFi.channel()),int(WiFi.RSSI()));}
- else if(!strcmp(cmd,"TIME")){time_t t=time(nullptr);if(t<1704067200)out.println("ERR CLOCK NOT SYNCHRONIZED");else out.printf("UTC epoch: %lld\n",(long long)t);}
- else if(!strcmp(cmd,"CAPS")){out.printf("TCP=FRAMED_READ_ONLY\nNEXUS=%s\nWIFI=ASSOCIATION_DIAGNOSTICS\n",nexusState());out.printf("BLE=%s\n",ble.running()?"HEALTH_ADV_NONCONN":"HEALTH_ADV_NONCONN_DOWN");out.println("ZIGBEE=NOT_IMPLEMENTED\nTHREAD=NOT_IMPLEMENTED\nLORA=EXTERNAL_PHOSPHOR\nCAPTURE=NOT_IMPLEMENTED\nSCAN=NOT_IMPLEMENTED");}
- else if(!strcmp(cmd,"BRIDGE STATUS"))out.printf("Bridge: READ_ONLY\nConnections: %lu\nNEXUS: %s\n",(unsigned long)served,nexusState());
- else if(!strcmp(cmd,"BLE STATUS"))ble.status(out);
- else if(!strcmp(cmd,"BASELINE STATUS")||!strcmp(cmd,"ENOW STATUS")||!strcmp(cmd,"TARGET SHOW"))out.println("ERR NOT IMPLEMENTED IN V8 CANDIDATE");
- else if(!strcmp(cmd,"HELP")||!strcmp(cmd,"HELP ALL")||!strcmp(cmd,"MENU")||!strcmp(cmd,"DICT")||!strcmp(cmd,"COMMANDS"))out.println(HELP);
- else if(!strcmp(cmd,"README")||!strcmp(cmd,"ABOUT"))out.println("CENTINEL V8 / NEXUS-aware engineering candidate; reduced command subset. No LoRa hardware on C5.");
- else if(!strcmp(cmd,"ETHICS"))out.println("Authorized equipment only; read-only diagnostics; no remote shell or capture.");
- else if(!strcmp(cmd,"ALIASES"))out.println("No custom aliases in this candidate");
- else if(!strcmp(cmd,"EXIT")||!strcmp(cmd,"QUIT")){out.println("Goodbye");return false;}
- else out.println("ERR UNKNOWN OR UNAVAILABLE COMMAND");
- return true;
+static nh::Line tcpLine, usbLine;
+static IPAddress nexusIP;
+static bool listening = false, wifiConfigured = false, nexusConfigured = false, bleStarted = false;
+static uint32_t lastPeer = 0, acceptedAt = 0, lastReconnect = 0;
+static bool peerAuthed = false;
+static nh::ClientRole peerRole = nh::ClientRole::None;
+static uint8_t authAttempts = 0;
+
+struct Pending {
+  bool active = false;
+  nh::Origin origin = nh::Origin::Usb;
+  bool framed = false;
+  char id[33] = {0};
+  uint32_t started = 0;
+};
+static Pending pending;
+
+class PrintReply : public nh::Reply {
+ public:
+  explicit PrintReply(Print& p) : p_(p) {}
+  size_t write(const char* d, size_t n) override { return p_.write(reinterpret_cast<const uint8_t*>(d), n); }
+ private:
+  Print& p_;
+};
+
+static void emitReply(nh::Origin origin, bool framed, const char* id, const char* body, bool truncated) {
+  if (origin == nh::Origin::Usb) {
+    if (framed) Serial.printf("@C5 BEGIN %s\n", id);
+    Serial.print(body);
+    if (truncated) Serial.println("[TRUNCATED]");
+    if (framed) Serial.printf("@C5 END %s\n", id);
+    return;
+  }
+  if (!peer.connected()) return;
+  nh::TxGuard out(peer);
+  if (framed) out.printf("@C5 BEGIN %s\n", id);
+  out.print(body);
+  if (truncated) out.println("[TRUNCATED]");
+  if (framed) out.printf("@C5 END %s\n", id);
 }
-static bool execute(nh::Line& line,Print& out){nh::Request r;if(!nh::parse(line.buf,r)){out.println("ERR INVALID REQUEST");return true;}if(r.framed)out.printf("@C5 BEGIN %s\n",r.id);bool keep=dispatch(r.command,out);if(r.framed)out.printf("@C5 END %s\n",r.id);return keep&&!r.framed;}
-static void closePeer(){peer.stop();tcpLine.reset();}
-static void serve(uint32_t now){
- if(!peer.connected()){closePeer();WiFiClient incoming=server.accept();if(!incoming)return;
-  if((!nexusAllowed||incoming.remoteIP()!=nexusIP)&&(!phosphorAllowed||incoming.remoteIP()!=phosphorIP)&&(!wexpAllowed||incoming.remoteIP()!=wexpIP)){incoming.stop();return;}
-  peer=incoming;peer.setNoDelay(true);nh::keepalive(peer);lastPeer=acceptedAt=now;++served;
-  nh::TxGuard banner(peer);banner.printf("ESP32-C5 READY [%s]\n",VERSION);if(banner.dead()){closePeer();return;}}
- if(nh::elapsed(now,lastPeer,5000)||nh::elapsed(now,acceptedAt,30000)){closePeer();return;}
- nh::TxGuard out(peer);
- for(unsigned i=0;i<128&&peer.available();++i){int ch=peer.read();if(ch<0)break;lastPeer=now;int result=tcpLine.feed(uint8_t(ch));if(result){bool keep=result>0?execute(tcpLine,out):false;tcpLine.reset();if(!keep||out.dead()){closePeer();break;}}}
+
+static void closePeer() { peer.stop(); tcpLine.reset(); peerAuthed = false; authAttempts = 0; if (pending.active && pending.origin == nh::Origin::Tcp) { pending.active = false; wifiSvc.release(); radio.release(radio.owner()); } }
+
+static bool execute(nh::Line& line, nh::Origin origin, bool authed) {
+  nh::Request r;
+  if (!nh::parse(line.buf, r)) {
+    if (origin == nh::Origin::Usb) Serial.println("ERR INVALID REQUEST");
+    else { nh::TxGuard out(peer); out.println("ERR INVALID REQUEST"); }
+    return true;
+  }
+  if (pending.active) {
+    emitReply(origin, r.framed, r.id, "ERR BUSY: previous request still running\n", false);
+    return !r.framed;
+  }
+  static char body[8193];
+  nh::BufferReply buf(body, cfg.radio.outputCap < sizeof body ? cfg.radio.outputCap : sizeof body);
+  nh::Job job = nh::Job::None;
+  char jobArg[96];
+  nh::DispatchResult res = dispatcher.run(r.command, origin, authed, buf, job, jobArg, sizeof jobArg);
+  ++nh::rt().commandsRun;
+  if (res == nh::DispatchResult::Deferred) {
+    pending.active = true;
+    pending.origin = origin;
+    pending.framed = r.framed;
+    snprintf(pending.id, sizeof pending.id, "%s", r.id);
+    pending.started = millis();
+    return true;
+  }
+  emitReply(origin, r.framed, r.id, buf.data(), buf.truncated);
+  if (res == nh::DispatchResult::Close) return false;
+  return !r.framed;
 }
-void setup(){
- Serial.begin(115200);
- configured=NH_WIFI_SSID[0]&&NH_WIFI_PASSWORD[0];
- nexusAllowed=nexusIP.fromString(NH_NEXUS_IP)&&nexusIP!=IPAddress(0,0,0,0);
- nexusConfigured=NH_NEXUS_ENABLED&&nexusAllowed&&nexus.configure(NH_NEXUS_IP,NH_TELEMETRY_KEY);
- wexpAllowed=wexpIP.fromString(NH_WEXP_IP)&&wexpIP!=IPAddress(0,0,0,0);
- phosphorAllowed=phosphorIP.fromString(NH_PHOSPHOR_IP)&&phosphorIP!=IPAddress(0,0,0,0);
- Serial.printf("CENTINEL %s\nConfiguration: %s\n",VERSION,configured?"READY":"LOCAL CONFIG REQUIRED");
- Serial.printf("Boot free heap: %lu  PSRAM: %lu\n",(unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getPsramSize());
- if(configured){WiFi.mode(WIFI_STA);WiFi.persistent(false);WiFi.setAutoReconnect(true);WiFi.setHostname("centinel");WiFi.begin(NH_WIFI_SSID,NH_WIFI_PASSWORD);esp_err_t ps=esp_wifi_set_ps(WIFI_PS_NONE);Serial.printf("WIFI_PS_NONE: %s\n",ps==ESP_OK?"OK":esp_err_to_name(ps));lastReconnect=millis();}
+
+static void finishPending() {
+  if (!pending.active) return;
+  uint32_t now = millis();
+  radio.expire(now);
+  if (!wifiSvc.poll(now)) return;
+  static char body[8193];
+  nh::BufferReply buf(body, cfg.radio.outputCap < sizeof body ? cfg.radio.outputCap : sizeof body);
+  wifiSvc.format(buf);
+  radio.release(radio.owner());
+  emitReply(pending.origin, pending.framed, pending.id, buf.data(), buf.truncated);
+  bool framed = pending.framed;
+  nh::Origin o = pending.origin;
+  pending.active = false;
+  if (framed && o == nh::Origin::Tcp) closePeer();
 }
-void loop(){
- uint32_t now=millis();for(unsigned i=0;i<128&&Serial.available();++i){int c=Serial.read();if(c<0)break;int result=usbLine.feed(uint8_t(c));if(result){if(result>0)execute(usbLine,Serial);else Serial.println("ERR LINE LIMIT");usbLine.reset();}}
- bool up=configured&&WiFi.status()==WL_CONNECTED;
- if(up&&!listening){server.begin();listening=bool(server);if(listening){server.setNoDelay(true);configTime(0,0,"pool.ntp.org");Serial.printf("TCP READY %s:2323\n",WiFi.localIP().toString().c_str());}}
- if(!up&&listening){closePeer();server.end();listening=false;}
- if(configured&&!up&&nh::elapsed(now,lastReconnect,30000)){lastReconnect=now;WiFi.reconnect();}
- if(!bleStarted){ble.begin(up,now);bleStarted=true;}
- ble.tick(up,now);
- if(up&&listening)serve(now);if(nexusConfigured)nexus.tick(now,up);delay(2);
+
+static bool authLine(const char* line) {
+  if (strncmp(line, "AUTH ", 5)) return false;
+  return nh::secretEqual(line + 5, cfg.tcp.token);
+}
+
+static void serve(uint32_t now) {
+  if (!peer.connected()) {
+    closePeer();
+    WiFiClient incoming = server->accept();
+    if (!incoming) return;
+    uint32_t raw = uint32_t(incoming.remoteIP());
+    uint8_t ip[4] = {uint8_t(raw & 0xff), uint8_t((raw >> 8) & 0xff), uint8_t((raw >> 16) & 0xff), uint8_t((raw >> 24) & 0xff)};
+    nh::ClientRole role = cfg.tcp.roleOf(ip);
+    if (role == nh::ClientRole::None) { incoming.stop(); ++nh::rt().tcpRejected; return; }
+    peerRole = role;
+    peer = incoming;
+    peer.setNoDelay(true);
+    nh::keepalive(peer);
+    lastPeer = acceptedAt = now;
+    ++nh::rt().tcpServed;
+    peerAuthed = !cfg.tcp.tokenRequired();
+    authAttempts = 0;
+    nh::TxGuard banner(peer);
+    banner.printf("ESP32-C5 READY [%s]\n", VERSION);
+    if (cfg.tcp.tokenRequired()) banner.println("AUTH REQUIRED");
+    if (banner.dead()) { closePeer(); return; }
+  }
+  bool owed = pending.active && pending.origin == nh::Origin::Tcp;
+  if ((!owed && nh::elapsed(now, lastPeer, 5000)) || nh::elapsed(now, acceptedAt, 30000)) { closePeer(); return; }
+  for (unsigned i = 0; i < 128 && peer.available(); ++i) {
+    int ch = peer.read();
+    if (ch < 0) break;
+    lastPeer = now;
+    int result = tcpLine.feed(uint8_t(ch));
+    if (!result) continue;
+    bool keep = true;
+    if (result < 0) {
+      nh::TxGuard out(peer);
+      out.println("ERR LINE LIMIT");
+      keep = false;
+    } else if (cfg.tcp.tokenRequired() && !peerAuthed) {
+      if (authLine(tcpLine.buf)) { peerAuthed = true; nh::TxGuard out(peer); out.println("AUTH OK"); }
+      else {
+        ++authAttempts;
+        ++nh::rt().tcpAuthFailures;
+        nh::TxGuard out(peer);
+        out.println("ERR AUTH REQUIRED");
+        if (authAttempts >= 3) keep = false;
+      }
+    } else {
+      keep = execute(tcpLine, nh::Origin::Tcp, peerAuthed && cfg.tcp.tokenRequired());
+    }
+    tcpLine.reset();
+    if (!keep) { if (!(pending.active && pending.origin == nh::Origin::Tcp)) closePeer(); break; }
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+  cfg = nh::loadConfig();
+  wifiConfigured = cfg.wifi.valid();
+  nexusConfigured = NH_NEXUS_ENABLED && cfg.nexus.valid() && nexus.configure(cfg.nexus.ip, cfg.nexus.key);
+  nexusIP.fromString(nexusConfigured ? cfg.nexus.ip : "0.0.0.0");
+  wifiSvc.begin(cfg.radio);
+  radio.begin(cfg.radio);
+  nh::Runtime& r = nh::rt();
+  r.cfg = &cfg;
+  r.nexus = &nexus;
+  r.ble = &ble;
+  r.wifi = &wifiSvc;
+  r.radio = &radio;
+  r.registry = &registry;
+  r.version = VERSION;
+  r.nexusIp = &nexusIP;
+  r.wifiConfigured = wifiConfigured;
+  r.tcpTokenRequired = cfg.tcp.tokenRequired();
+  bool regOk = nh::registerBuiltinCommands(registry);
+  regOk = nh::registerBuiltinCaps(registry) && regOk;
+  nh::registerExternalCommands(registry);
+  registry.seal();
+  Serial.printf("CENTINEL %s\nWi-Fi config: %s\nNEXUS config: %s\nTCP listener: %s\nCommands: %u%s\n", VERSION,
+                wifiConfigured ? "READY" : "LOCAL CONFIG REQUIRED", nexusConfigured ? "READY" : "DISABLED",
+                cfg.tcp.listenerAllowed() ? "ENABLED" : "OFF", unsigned(registry.size()), regOk ? "" : " (REGISTRATION ERROR)");
+  Serial.printf("Boot free heap: %lu  PSRAM: %lu\n", (unsigned long)ESP.getFreeHeap(), (unsigned long)ESP.getPsramSize());
+  if (wifiConfigured) {
+    WiFi.mode(WIFI_STA);
+    WiFi.persistent(false);
+    WiFi.setAutoReconnect(true);
+    WiFi.setHostname(cfg.wifi.hostname);
+    WiFi.begin(cfg.wifi.ssid, cfg.wifi.password);
+    esp_err_t ps = esp_wifi_set_ps(WIFI_PS_NONE);
+    Serial.printf("WIFI_PS_NONE: %s\n", ps == ESP_OK ? "OK" : esp_err_to_name(ps));
+    lastReconnect = millis();
+  }
+}
+
+void loop() {
+  uint32_t now = millis();
+  for (unsigned i = 0; i < 128 && Serial.available(); ++i) {
+    int c = Serial.read();
+    if (c < 0) break;
+    int result = usbLine.feed(uint8_t(c));
+    if (result) {
+      if (result > 0) execute(usbLine, nh::Origin::Usb, true);
+      else Serial.println("ERR LINE LIMIT");
+      usbLine.reset();
+    }
+  }
+  bool up = wifiConfigured && WiFi.status() == WL_CONNECTED;
+  if (up && !listening && cfg.tcp.listenerAllowed()) {
+    static WiFiServer srv(cfg.tcp.port, 1);
+    server = &srv;
+    server->begin();
+    listening = bool(*server);
+    if (listening) {
+      server->setNoDelay(true);
+      configTime(0, 0, "pool.ntp.org");
+      Serial.printf("TCP READY %s:%u\n", WiFi.localIP().toString().c_str(), unsigned(cfg.tcp.port));
+    }
+  }
+  if (up && !listening && !cfg.tcp.listenerAllowed()) {
+    static bool ntpStarted = false;
+    if (!ntpStarted) { configTime(0, 0, "pool.ntp.org"); ntpStarted = true; }
+  }
+  nh::rt().tcpListening = listening;
+  if (!up && listening) { closePeer(); server->end(); listening = false; }
+  if (wifiConfigured && !up && nh::elapsed(now, lastReconnect, 30000)) { lastReconnect = now; WiFi.reconnect(); }
+  if (!bleStarted && cfg.ble.enable) { ble.begin(up, now); bleStarted = true; }
+  if (cfg.ble.enable) ble.tick(up, now);
+  if (up && listening) serve(now);
+  finishPending();
+  if (nexusConfigured) nexus.tick(now, up);
+  delay(2);
 }
