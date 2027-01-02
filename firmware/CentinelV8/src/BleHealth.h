@@ -52,7 +52,7 @@ namespace nh {
 // against the 4.0.0 library source (libraries/BLE/src). Coexistence with
 // Wi-Fi/TCP and PSRAM enumeration remain to be confirmed on hardware.
 class BleHealth {
- bool started_=false, radio_=false, lastRefreshOk_=false;
+ bool started_=false, radio_=false, lastRefreshOk_=false, stackReady_=false;
  uint16_t seq_=0, refreshFails_=0;
  uint32_t lastRefresh_=0; uint8_t flags_=0; uint8_t payload_[8]{};
  void build(bool wifi, uint32_t now){
@@ -68,7 +68,7 @@ class BleHealth {
   return d;
  }
  bool advStart(const uint8_t* payload, size_t n){
-  if(BLE.begin("centinel")!=BTStatus::OK) return false;
+  if(!stackReady_){ if(BLE.begin("centinel")!=BTStatus::OK) return false; stackReady_=true; }
   BLEAdvertising adv=BLE.getAdvertising();
   adv.setType(BLEAdvType::NonConnectable);
   adv.setScanResponse(false);
@@ -89,7 +89,8 @@ class BleHealth {
  // does not tear the controller down: the next attempt comes one interval later
  // (bounded-rate recovery, non-blocking), and the failure count stays visible.
  void tick(bool wifi, uint32_t now){
-  if(!started_||!radio_||!elapsed(now,lastRefresh_,BLE_REFRESH_MS)) return;
+  if(!started_||!elapsed(now,lastRefresh_,BLE_REFRESH_MS)) return;
+  if(!radio_){lastRefresh_=now;build(wifi,now);radio_=advStart(payload_,sizeof payload_);lastRefreshOk_=radio_;return;}
   lastRefresh_=now; ++seq_; build(wifi, now);
   lastRefreshOk_=advRefresh(payload_, sizeof payload_);
   if(lastRefreshOk_) refreshFails_=0; else ++refreshFails_;
