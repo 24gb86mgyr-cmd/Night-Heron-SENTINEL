@@ -66,18 +66,22 @@ static void testBle() {
 
 struct FakeMesh : mesh::MeshBackend {
   mesh::MeshState st = mesh::MeshState::Available;
-  bool peers = true, paths = false;
+  bool announces = true, paths = false;     // paths not exposed by this synthetic port
+  bool announcesReadable = true;
   size_t ifs = 3;
   mesh::MeshState state() const override { return st; }
-  bool hasPeers() const override { return peers; }
-  bool hasPaths() const override { return paths; }
+  bool supports(mesh::Diag d) const override {
+    if (d == mesh::Diag::Paths) return paths;
+    if (d == mesh::Diag::Announces) return announces;
+    return true;
+  }
+  bool readable(mesh::Diag d) const override { return d == mesh::Diag::Announces ? announcesReadable : true; }
   bool status(char* out, size_t cap) const override { std::snprintf(out, cap, "id=synthetic ifs=%u", unsigned(ifs)); return true; }
-  size_t interfaceCount() const override { return ifs; }
-  bool interfaceRow(size_t i, char* out, size_t cap) const override { std::snprintf(out, cap, "if%u type=synthetic state=UP", unsigned(i)); return true; }
-  size_t peerCount() const override { return 20; }
-  bool peerRow(size_t i, char* out, size_t cap) const override {
-    if (i == 1) { std::snprintf(out, cap, "peer\x01" "odd"); return true; }
-    std::snprintf(out, cap, "peer%u hops=1", unsigned(i)); return true;
+  size_t count(mesh::Diag d) const override { return d == mesh::Diag::Interfaces ? ifs : 20; }
+  bool row(mesh::Diag d, size_t i, char* out, size_t cap) const override {
+    if (d == mesh::Diag::Interfaces) { std::snprintf(out, cap, "if%u type=synthetic state=UP", unsigned(i)); return true; }
+    if (i == 1) { std::snprintf(out, cap, "announce\x01" "odd"); return true; }
+    std::snprintf(out, cap, "announce%u hops=1", unsigned(i)); return true;
   }
 };
 
@@ -88,30 +92,45 @@ static void testMesh() {
   mesh::MeshDiagnostics dn(none);
   Lines o;
   CHECK(dn.command("PING", o) == false);
-  for (const char* c : {"MESH STATUS", "MESH INTERFACES", "MESH PEERS", "MESH PATHS"}) { o.s.clear(); CHECK(dn.command(c, o)); CHECK(o.s.find("NOT_IMPLEMENTED") != std::string::npos); }
+  for (const char* c : {"MESH RNS CAPS", "MESH RNS STATUS", "MESH RNS ANNOUNCES", "MESH RNS PATHS", "MESH RNS INTERFACES"}) {
+    o.s.clear(); CHECK(dn.command(c, o));
+    CHECK(o.s.find("UNSUPPORTED") != std::string::npos);
+    CHECK(o.s.find("UNAVAILABLE") == std::string::npos);
+  }
   CHECK(meshServiceCap(none.state()) == ServiceCap::NotImplemented);
 
   FakeMesh fm;
   mesh::MeshDiagnostics d(fm);
-  o.s.clear(); d.command("mesh status", o);
-  CHECK(o.s == "MESH STATUS=AVAILABLE id=synthetic ifs=3\n");
-  o.s.clear(); d.command("MESH INTERFACES", o);
-  CHECK(o.s.find("MESH INTERFACES=AVAILABLE count=3 shown=3") != std::string::npos && o.s.find("if2 type=synthetic") != std::string::npos);
-  o.s.clear(); o.n = 0; d.command("MESH PEERS", o);
+  o.s.clear(); d.command("mesh rns status", o);
+  CHECK(o.s == "MESH RNS STATUS=AVAILABLE id=synthetic ifs=3\n");
+  o.s.clear(); d.command("MESH RNS CAPS", o);
+  CHECK(o.s.find("STATUS=AVAILABLE ANNOUNCES=AVAILABLE PATHS=UNSUPPORTED INTERFACES=AVAILABLE") != std::string::npos);
+  CHECK(o.s.find("READ_ONLY") != std::string::npos);
+  o.s.clear(); d.command("MESH RNS INTERFACES", o);
+  CHECK(o.s.find("MESH RNS INTERFACES=AVAILABLE count=3 shown=3") != std::string::npos && o.s.find("if2 type=synthetic") != std::string::npos);
+  o.s.clear(); o.n = 0; d.command("MESH RNS ANNOUNCES", o);
   CHECK(o.s.find("count=20 shown=16") != std::string::npos && o.s.find("4 more") != std::string::npos);
-  CHECK(o.s.find("peer?odd") != std::string::npos);
+  CHECK(o.s.find("announce?odd") != std::string::npos);
   CHECK(o.n <= 20);
-  o.s.clear(); d.command("MESH PATHS", o);
-  CHECK(o.s == "MESH PATHS=NOT_IMPLEMENTED\n");
-  o.s.clear(); d.command("MESH SEND x", o);
+  // supported table not exposed -> UNSUPPORTED; exposed but unreadable -> UNAVAILABLE
+  o.s.clear(); d.command("MESH RNS PATHS", o);
+  CHECK(o.s == "MESH RNS PATHS=UNSUPPORTED\n");
+  fm.announcesReadable = false;
+  o.s.clear(); d.command("MESH RNS ANNOUNCES", o);
+  CHECK(o.s == "MESH RNS ANNOUNCES=UNAVAILABLE\n");
+  fm.announcesReadable = true;
+  // old verbs are not accepted
+  o.s.clear(); d.command("MESH STATUS", o);
+  CHECK(o.s.find("Usage: MESH RNS") != std::string::npos);
+  o.s.clear(); d.command("MESH RNS SEND x", o);
   CHECK(o.s.find("Usage:") != std::string::npos);
   fm.st = mesh::MeshState::Unreachable;
-  o.s.clear(); d.command("MESH STATUS", o);
+  o.s.clear(); d.command("MESH RNS STATUS", o);
   CHECK(o.s.find("UNREACHABLE") != std::string::npos);
   std::string lng = "MESH " + std::string(130, 'A');
   o.s.clear(); d.command(lng.c_str(), o);
   CHECK(o.s == "ERR COMMAND TOO LONG\n");
-  std::puts("PASS NH-MESH diagnostics: null backend NOT_IMPLEMENTED, synthetic fixtures, row cap, sanitizing");
+  std::puts("PASS NH-MESH RNS diagnostics: null backend UNSUPPORTED, UNSUPPORTED vs UNAVAILABLE, synthetic fixtures, row cap, sanitizing");
 }
 
 static void testCaps() {

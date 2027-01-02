@@ -59,7 +59,7 @@ inline ServiceCap meshServiceCap(mesh::MeshState s) {
     case mesh::MeshState::Available: return ServiceCap::Available;
     case mesh::MeshState::Unconfigured: return ServiceCap::Unconfigured;
     case mesh::MeshState::Unreachable: return ServiceCap::Unreachable;
-    case mesh::MeshState::NotImplemented: return ServiceCap::NotImplemented;
+    case mesh::MeshState::Unsupported: return ServiceCap::NotImplemented;
   }
   return ServiceCap::NotImplemented;
 }
@@ -131,10 +131,11 @@ inline bool wp08_register(CommandRegistry& reg, const Wp08Services& svc) {
   wp08() = svc;
   bool ok = true;
   if (svc.mercury) ok = mercury::mercury_register_commands(reg, *svc.mercury, svc.clock) && ok;
-  ok = reg.add({"MESH STATUS", "nh-mesh", "MESH STATUS", meshHandler, CMD_NONE, 0, 0}) && ok;
-  ok = reg.add({"MESH INTERFACES", "nh-mesh", "MESH INTERFACES", meshHandler, CMD_NONE, 0, 0}) && ok;
-  ok = reg.add({"MESH PEERS", "nh-mesh", "MESH PEERS", meshHandler, CMD_NONE, 0, 0}) && ok;
-  ok = reg.add({"MESH PATHS", "nh-mesh", "MESH PATHS", meshHandler, CMD_NONE, 0, 0}) && ok;
+  ok = reg.add({"MESH RNS CAPS", "nh-mesh", "MESH RNS CAPS", meshHandler, CMD_NONE, 0, 0}) && ok;
+  ok = reg.add({"MESH RNS STATUS", "nh-mesh", "MESH RNS STATUS", meshHandler, CMD_NONE, 0, 0}) && ok;
+  ok = reg.add({"MESH RNS INTERFACES", "nh-mesh", "MESH RNS INTERFACES", meshHandler, CMD_NONE, 0, 0}) && ok;
+  ok = reg.add({"MESH RNS ANNOUNCES", "nh-mesh", "MESH RNS ANNOUNCES", meshHandler, CMD_NONE, 0, 0}) && ok;
+  ok = reg.add({"MESH RNS PATHS", "nh-mesh", "MESH RNS PATHS", meshHandler, CMD_NONE, 0, 0}) && ok;
   ok = reg.addCapsProvider("MERCURY", capMercury) && ok;
   ok = reg.addCapsProvider("NH_MESH", capMesh) && ok;
   if (svc.bleRecovery) ok = reg.addCapsProvider("BLE_RECOVERY", capBleRecovery) && ok;
