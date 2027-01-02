@@ -256,7 +256,7 @@ void loop() {
   nh::rt().tcpListening = listening;
   if (!up && listening) { closePeer(); server->end(); listening = false; }
   if (wifiConfigured && !up && nh::elapsed(now, lastReconnect, 30000)) { lastReconnect = now; WiFi.reconnect(); }
-  if (up && !bleStarted && cfg.ble.enable) { ble.begin(up, now); bleStarted = true; }
+  if (!bleStarted && cfg.ble.enable) { ble.begin(up, now); bleStarted = true; }
   if (cfg.ble.enable) ble.tick(up, now);
   if (up && listening) serve(now);
   finishPending();
