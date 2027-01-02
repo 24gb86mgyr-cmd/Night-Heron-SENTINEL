@@ -8,6 +8,12 @@
 #else
 #include "Config.example.h"
 #endif
+#ifndef NH_WEXP_IP
+#define NH_WEXP_IP "0.0.0.0"
+#endif
+#ifndef NH_NEXUS_ENABLED
+#define NH_NEXUS_ENABLED 1
+#endif
 #include "src/Protocol.h"
 #include "src/NexusLink.h"
 #include "src/BleHealth.h"
@@ -18,11 +24,11 @@
 #include "src/WifiService.h"
 #include "src/Commands.h"
 
-// R09 WP-01: transport glue only. All command parsing and dispatch lives in
-// CommandRegistry/Dispatcher (src/CommandRegistry.h); commands are registered
-// by module in src/Commands.h.
+// R09 WP-01 / R09.4 RC-CORE: transport glue only. All command parsing and
+// dispatch lives in CommandRegistry/Dispatcher (src/CommandRegistry.h);
+// commands are registered by module in src/Commands.h.
 
-static constexpr char VERSION[] = "v8.1.0-r09-wp01-candidate";
+static constexpr char VERSION[] = "v8.1.0-r094-rc-core";
 static nh::Config cfg;
 static nh::NexusLink nexus;
 static nh::BleHealth ble;
@@ -125,9 +131,7 @@ static void finishPending() {
   if (framed && o == nh::Origin::Tcp) closePeer();
 }
 
-
 static bool authLine(const char* line) {
-  // "AUTH <token>" ; returns true if accepted.
   if (strncmp(line, "AUTH ", 5)) return false;
   return nh::secretEqual(line + 5, cfg.tcp.token);
 }
@@ -154,8 +158,6 @@ static void serve(uint32_t now) {
     if (cfg.tcp.tokenRequired()) banner.println("AUTH REQUIRED");
     if (banner.dead()) { closePeer(); return; }
   }
-  // While an async job (scan/DNS) is owed to this peer, the 5 s idle timeout is
-  // suspended; the 30 s session cap and the job deadlines still bound it.
   bool owed = pending.active && pending.origin == nh::Origin::Tcp;
   if ((!owed && nh::elapsed(now, lastPeer, 5000)) || nh::elapsed(now, acceptedAt, 30000)) { closePeer(); return; }
   for (unsigned i = 0; i < 128 && peer.available(); ++i) {
@@ -190,7 +192,7 @@ void setup() {
   Serial.begin(115200);
   cfg = nh::loadConfig();
   wifiConfigured = cfg.wifi.valid();
-  nexusConfigured = cfg.nexus.valid() && nexus.configure(cfg.nexus.ip, cfg.nexus.key);
+  nexusConfigured = NH_NEXUS_ENABLED && cfg.nexus.valid() && nexus.configure(cfg.nexus.ip, cfg.nexus.key);
   nexusIP.fromString(nexusConfigured ? cfg.nexus.ip : "0.0.0.0");
   wifiSvc.begin(cfg.radio);
   radio.begin(cfg.radio);
@@ -207,7 +209,7 @@ void setup() {
   r.tcpTokenRequired = cfg.tcp.tokenRequired();
   bool regOk = nh::registerBuiltinCommands(registry);
   regOk = nh::registerBuiltinCaps(registry) && regOk;
-  nh::registerExternalCommands(registry);  // weak no-op unless another module defines it
+  nh::registerExternalCommands(registry);
   registry.seal();
   Serial.printf("CENTINEL %s\nWi-Fi config: %s\nNEXUS config: %s\nTCP listener: %s\nCommands: %u%s\n", VERSION,
                 wifiConfigured ? "READY" : "LOCAL CONFIG REQUIRED", nexusConfigured ? "READY" : "DISABLED",
